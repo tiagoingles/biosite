@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teste do simulador de prótese (Sprint 0)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: #111; color: #eee; }
+  .palco { position: relative; max-width: 480px; margin: 0 auto; }
+  video, canvas, #foto { width: 100%; display: block; }
+  canvas { position: absolute; left: 0; top: 0; height: 100%; }
+  .espelho { transform: scaleX(-1); }
+  label { display: block; margin: 8px 0 2px; font-size: 14px; }
+  input[type=range] { width: 100%; }
+  button, input[type=file] { margin: 6px 6px 0 0; padding: 10px 14px; font-size: 15px; }
+  #info { font-size: 13px; color: #9ad; margin-top: 8px; white-space: pre-line; }
+</style>
+</head>
+<body>
+<h3>Teste do simulador (só para desenvolvimento)</h3>
+<div>
+  <button id="btnCamera">Abrir câmera</button>
+  <input type="file" id="arquivo" accept="image/*">
+</div>
+<div class="palco" id="palco">
+  <video id="video" playsinline muted autoplay hidden></video>
+  <img id="foto" alt="" hidden>
+  <canvas id="tela"></canvas>
+</div>
+<label>Tamanho <input type="range" id="tamanho" min="0.6" max="1.6" step="0.01" value="1"></label>
+<label>Altura <input type="range" id="subir" min="-0.2" max="0.3" step="0.01" value="0"></label>
+<label>Giro <input type="range" id="giro" min="-20" max="20" step="1" value="0"></label>
+<div id="info">Carregando o rastreio do rosto…</div>
+
+<script src="../simulador.js"></script>
+<script type="module">
+// Versão fixa conferida em 01/12/2026 (a opção outputFacialTransformationMatrixes e detectForVideo existem nela).
+const VERSAO = "1.2.3";
+const BASE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + VERSAO;
+const MODELO_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+const info = document.getElementById("info");
+const tela = document.getElementById("tela");
+const ctx = tela.getContext("2d");
+const video = document.getElementById("video");
+const foto = document.getElementById("foto");
+const modelo = { proporcao: 0.5, ancoraY: 0.8, escala: 1.25 };
+const imagem = new Image();
+imagem.src = "protese-provisoria.svg";
+let marcador, resultadoFoto = null, modo = null, quadros = 0, t0 = performance.now(), ultimo = -1;
+
+const ajustes = () => ({
+  tamanho: +document.getElementById("tamanho").value,
+  subir: +document.getElementById("subir").value,
+  giro: +document.getElementById("giro").value,
+});
+
+function desenhar(fonte, largura, altura, espelhar, resultado) {
+  tela.width = largura; tela.height = altura;
+  tela.classList.toggle("espelho", espelhar);
+  ctx.clearRect(0, 0, largura, altura);
+  const p = resultado && resultado.faceLandmarks && resultado.faceLandmarks[0];
+  const e = p && window.Simulador.calcularEncaixe(p, largura, altura, modelo, ajustes());
+  if (!e) return false;
+  ctx.save();
+  ctx.translate(e.cx, e.cy);
+  ctx.rotate(e.angulo);
+  ctx.drawImage(imagem, -e.w / 2, -e.h / 2, e.w, e.h);
+  ctx.restore();
+  return true;
+}
+
+function laco() {
+  if (modo !== "camera") return;
+  if (video.readyState >= 2 && video.currentTime !== ultimo) {
+    ultimo = video.currentTime;
+    const r = marcador.detectForVideo(video, performance.now());
+    const achou = desenhar(video, video.videoWidth, video.videoHeight, true, r);
+    quadros++;
+    const s = (performance.now() - t0) / 1000;
+    if (s >= 1) {
+      info.textContent = "Câmera: " + (quadros / s).toFixed(1) + " quadros por segundo. Rosto: " + (achou ? "achado" : "não achado");
+      quadros = 0; t0 = performance.now();
+    }
+  }
+  requestAnimationFrame(laco);
+}
+
+async function iniciar() {
+  const t = performance.now();
+  const { FaceLandmarker, FilesetResolver } = await import(BASE + "/vision_bundle.mjs");
+  const wasm = await FilesetResolver.forVisionTasks(BASE + "/wasm");
+  const criar = (delegate, modoExec) => FaceLandmarker.createFromOptions(wasm, {
+    baseOptions: { modelAssetPath: MODELO_URL, delegate },
+    runningMode: modoExec, numFaces: 1, outputFacialTransformationMatrixes: true,
+  });
+  try { marcador = await criar("GPU", "VIDEO"); } catch (e) { marcador = await criar("CPU", "VIDEO"); }
+  marcador.imagem = await criar("CPU", "IMAGE");
+  info.textContent = "Rastreio pronto em " + ((performance.now() - t) / 1000).toFixed(1) + " s (biblioteca + modelo).";
+}
+
+document.getElementById("btnCamera").onclick = async () => {
+  try {
+    const fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    video.srcObject = fluxo; video.hidden = false; foto.hidden = true; video.classList.add("espelho");
+    await video.play();
+    modo = "camera"; laco();
+  } catch (e) {
+    info.textContent = "Sem câmera: " + (e && e.name) + ". Abra no navegador do celular ou escolha uma foto.";
+  }
+};
+
+document.getElementById("arquivo").onchange = (ev) => {
+  const f = ev.target.files[0]; if (!f) return;
+  modo = "foto"; video.hidden = true; foto.hidden = false;
+  foto.onload = () => {
+    resultadoFoto = marcador.imagem.detect(foto);
+    const achou = desenhar(foto, foto.naturalWidth, foto.naturalHeight, false, resultadoFoto);
+    info.textContent = "Foto: rosto " + (achou ? "achado" : "não achado");
+    foto.onload = null;
+  };
+  foto.src = URL.createObjectURL(f);
+};
+for (const id of ["tamanho", "subir", "giro"]) document.getElementById(id).oninput = () => {
+  if (modo === "foto" && resultadoFoto) desenhar(foto, foto.naturalWidth, foto.naturalHeight, false, resultadoFoto);
+};
+
+iniciar().catch((e) => { info.textContent = "Erro ao carregar o rastreio: " + e.message; });
+</script>
+</body>
+</html>

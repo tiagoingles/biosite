@@ -114,3 +114,4 @@ Objetivo: ver o filtro funcionando numa página de teste e fechar as decisões.
 |--------|------|------------------------|----------|--------|
 | Planejamento (IA, antigo) | 25/11 | 72% → ? | plano anterior | 2bdd890 |
 | Replanejamento (câmera) | 25/11 | 73% → ? | este arquivo | |
+| S0 (01/12, a cota semanal já tinha renovado) | 01/12 | 14% → 14% | `simulador.js` com a conta de encaixe + 5 testes; `scripts/simulador-teste.html` (câmera ou foto) e imagem provisória. Biblioteca e modelo carregam em 2 s no computador; download de uns 7 MB (wasm 3,2 MB + modelo). Opções `detectForVideo`, `outputFacialTransformationMatrixes`, `delegate` confirmadas nas tipagens da versão 1.2.3. Falta a conferência à mão num celular com rosto real (quadros por segundo e encaixe). | ver git log |

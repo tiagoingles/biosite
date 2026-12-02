@@ -599,3 +599,37 @@ test("agendar e trocar serviço na tela: botões nos dois painéis, horários li
   assert.ok(ler("painel-espera.js").includes("P.agendar(op.ctx"), "a lista de espera marca pelo Agendar");
   assert.ok(ler("painel-comum.js").includes("extra && extra.repete"), "a confirmação diz que o horário se repete");
 });
+
+// Preço que varia (a prótese, pedido do Tiago em 02/12): fica o valor de sempre e quem atende informa quando foi outro
+test("realizado: o valor cobrado diferente do de sempre é informado na hora; sem informar, fica o de sempre", async () => {
+  let atual = { id: UUIDS.pedido, status: "confirmado", profissional_id: UUIDS.bruno, dia: HOJE, servico: "Corte", valor: 40 };
+  const chamadas = A.instalarFetch([
+    ...A.rotasDeConta(),
+    { metodo: "GET", padrao: /\/rest\/v1\/pedidos\?id=eq\./, resposta: () => ({ corpo: [atual] }) },
+    { metodo: "PATCH", padrao: /\/rest\/v1\/pedidos\?id=eq\./, resposta: (u, o, corpo) => ({ corpo: [{ ...atual, ...corpo }] }) },
+    { padrao: /\/rest\/v1\/profissionais\?id=eq\./, resposta: { corpo: [{ comissao_pct: 40 }] } },
+    { padrao: /\/rest\/v1\/servicos_precos\?/, resposta: { corpo: [{ preco: "40.00" }] } },
+  ]);
+  const ultimoPatch = () => chamadas.filter((c) => c.metodo === "PATCH").pop();
+  let r = await A.chamar(pedido, { metodo: "PATCH", corpo: { id: UUIDS.pedido, status: "realizado", forma_pagamento: "pix", valor: "55,00" }, token: "token-dono" });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.equal(ultimoPatch().corpo.valor, 55, "o valor informado vale");
+  assert.equal(ultimoPatch().corpo.forma_pagamento, "pix");
+  const antes = chamadas.length;
+  r = await A.chamar(pedido, { metodo: "PATCH", corpo: { id: UUIDS.pedido, status: "realizado", forma_pagamento: "pix", valor: "cinquenta" }, token: "token-dono" });
+  assert.equal(r.statusCode, 400, "valor que não é número");
+  assert.ok(!chamadas.slice(antes).some((c) => c.metodo === "PATCH"), "nada gravado");
+  r = await A.chamar(pedido, { metodo: "PATCH", corpo: { id: UUIDS.pedido, status: "realizado", forma_pagamento: "dinheiro" }, token: "token-bruno" });
+  assert.equal(r.statusCode, 200);
+  assert.equal(ultimoPatch().corpo.valor, undefined, "sem informar, fica o valor do horário");
+  atual = { ...atual, valor: null };
+  r = await A.chamar(pedido, { metodo: "PATCH", corpo: { id: UUIDS.pedido, status: "realizado", forma_pagamento: "dinheiro" }, token: "token-dono" });
+  assert.equal(r.statusCode, 200);
+  assert.equal(ultimoPatch().corpo.valor, 40, "horário sem valor: o preço cadastrado do serviço");
+  // Na tela: o valor de sempre aparece e "Mudar valor" abre o campo só quando foi outro
+  const ler = (f) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", f), "utf8");
+  const comum = ler("painel-comum.js");
+  assert.ok(comum.includes('"Mudar valor"') && comum.includes('"Valor cobrado em R$"') && comum.includes("valor: v && v !== inicial ? v : undefined"), "o campo de valor no Realizado");
+  const agenda = ler("painel-agenda.js");
+  assert.ok(agenda.includes('P.perguntarForma("Como o cliente pagou?", p.servico, { valor: padrao })') && agenda.includes("if (r.valor !== undefined) corpo.valor = r.valor;"), "o Realizado manda o valor só quando mudou");
+});

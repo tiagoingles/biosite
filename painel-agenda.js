@@ -257,16 +257,29 @@
   }
 
   // Realizado: um toque na forma de pagamento e encerra. Do clube sem valor extra já está pago na mensalidade.
+  // Realizado: pergunta a forma de pagamento e mostra o valor de sempre (o do horário ou, sem ele, o preço cadastrado
+  // do serviço). Se o cliente pagou outro valor (a prótese, por exemplo, pode variar), quem atende toca em "Mudar valor"
+  // e informa ali mesmo, sem precisar abrir o "Valor" depois (pedido do Tiago, 02/12).
   function realizado(p, ctx, botao) {
     if (p.clube_assinante_id && !Number(p.valor)) return encerrar(p, { status: "realizado" }, ctx, botao);
-    P.perguntarForma("Como o cliente pagou?", p.servico + (p.valor != null ? " · " + P.brl(p.valor) : "")).then(function (forma) {
-      if (forma) encerrar(p, { status: "realizado", forma_pagamento: forma }, ctx, botao);
+    var cadastrado = (ctx.servicos || []).filter(function (s) { return s.nome === p.servico; })[0];
+    var padrao = p.valor != null ? p.valor : cadastrado && cadastrado.preco != null ? cadastrado.preco : null;
+    P.perguntarForma("Como o cliente pagou?", p.servico, { valor: padrao }).then(function (r) {
+      if (!r) return;
+      var corpo = { status: "realizado", forma_pagamento: r.forma };
+      if (r.valor !== undefined) corpo.valor = r.valor;
+      encerrar(p, corpo, ctx, botao);
     });
   }
 
   function encerrar(p, corpo, ctx, botao) {
     return P.acao(botao, P.api("/api/pedido", { metodo: "PATCH", corpo: Object.assign({ id: p.id }, corpo) }))
-      .then(function () { P.toast(corpo.status === "realizado" ? "Atendimento realizado" + (corpo.forma_pagamento ? " (" + P.formaNome(corpo.forma_pagamento) + ")" : "") + ". Valor lançado no financeiro." : "Registrado como não realizado.", "ok"); ctx.recarregar(); })
+      .then(function (res) {
+        var v = res && res.pedido && res.pedido.valor;
+        var detalhe = [v != null ? P.brl(v) : "", corpo.forma_pagamento ? P.formaNome(corpo.forma_pagamento) : ""].filter(Boolean).join(" no ");
+        P.toast(corpo.status === "realizado" ? "Atendimento realizado" + (detalhe ? " (" + detalhe + ")" : "") + ". Valor lançado no financeiro." : "Registrado como não realizado.", "ok");
+        ctx.recarregar();
+      })
       .catch(function (e) { erro(e); ctx.recarregar(); });
   }
 

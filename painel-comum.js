@@ -229,16 +229,42 @@
   // Forma de pagamento (fase 31): no atendimento realizado e na venda de produto
   P.FORMAS = [["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"]];
   P.formaNome = function (v) { var f = P.FORMAS.filter(function (x) { return x[0] === v; })[0]; return f ? f[1] : ""; };
-  // Um toque na forma: resolve com ela, ou null se voltou
-  P.perguntarForma = function (titulo, detalhe) {
+  // Um toque na forma: resolve com ela, ou null se voltou.
+  // opcoes.valor (no Realizado, pedido do Tiago em 02/12: o preço pode variar e quem atende informa): mostra o valor
+  // de sempre; se o cliente pagou outro, a pessoa toca em "Mudar valor" e corrige antes de escolher a forma. Aí resolve
+  // com { forma, valor }; valor só vem quando foi mudado (o texto digitado, que o servidor confere).
+  P.perguntarForma = function (titulo, detalhe, opcoes) {
+    var comValor = !!opcoes && Object.prototype.hasOwnProperty.call(opcoes, "valor");
+    var inicial = comValor && opcoes.valor != null ? String(opcoes.valor).replace(".", ",") : "";
+    var campo = null, caixaValor = null;
+    if (comValor) {
+      campo = h("input", { name: "valor", inputmode: "decimal", autocomplete: "off", placeholder: "Ex.: 130,00", value: inicial });
+      var boxCampo = h("label", { class: "campo" }, ["Valor cobrado em R$", campo]);
+      var mostra = h("p", { class: "nota p" }, [h("span", { texto: "Valor: " }), h("b", { texto: opcoes.valor != null ? P.brl(opcoes.valor) : "sem preço" })]);
+      var mudar = h("button", { type: "button", class: "botao mini" }, [P.icone("lapis"), "Mudar valor"]);
+      boxCampo.hidden = true;
+      mudar.addEventListener("click", function () { boxCampo.hidden = false; mostra.hidden = true; mudar.hidden = true; campo.focus(); campo.select(); });
+      caixaValor = h("div", { class: "grade" }, [h("div", { class: "linha" }, [mostra, mudar]), boxCampo]);
+    }
     return P.janela({
       titulo: titulo || "Como o cliente pagou?",
       conteudo: h("div", { class: "grade" }, [
         detalhe ? h("p", { class: "nota p", texto: detalhe }) : null,
+        caixaValor,
         h("div", { class: "formas-pag" }, P.FORMAS.map(function (f) { return h("button", { value: f[0], class: "botao", texto: f[1] }); })),
       ]),
       acoes: [{ texto: "Voltar", valor: "cancelar" }],
-    }).then(function (r) { return P.formaNome(r.valor) ? r.valor : null; });
+      validar: campo ? function () {
+        var v = campo.value.trim();
+        return v && !/^\d{1,6}([.,]\d{1,2})?$/.test(v.replace(/\./g, "").replace(/^R\$\s*/, "")) ? "Use só números no valor, ex.: 130,00" : "";
+      } : null,
+    }).then(function (r) {
+      var forma = P.formaNome(r.valor) ? r.valor : null;
+      if (!comValor) return forma;
+      if (!forma) return null;
+      var v = campo.value.trim();
+      return { forma: forma, valor: v && v !== inicial ? v : undefined };
+    });
   };
 
   // ---------- WhatsApp (sem o número do cliente, o WhatsApp pergunta para quem enviar) ----------

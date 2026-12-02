@@ -184,6 +184,15 @@ function financeiroPrevia() {
     insumos: [{ id: "i1", nome: "Pomada modeladora", unidade: "un", estoque_minimo: 5 }, { id: "i2", nome: "Lâmina descartável", unidade: "cx", estoque_minimo: 2 }],
     movimentos: [{ id: "m1", insumo_id: "i1", tipo: "entrada", quantidade: 12, valor_total: 216, data: somaDias(hoje, -20) }, { id: "m2", insumo_id: "i1", tipo: "saida", quantidade: 8, data: somaDias(hoje, -5) }, { id: "m3", insumo_id: "i2", tipo: "entrada", quantidade: 3, valor_total: 89.7, data: somaDias(hoje, -3) }],
     precos,
+    // Vendas de produtos: duas peças de prótese (uma com lucro, uma vendida abaixo do custo), uma do mês passado e a pomada
+    vendasProdutos: [
+      { id: "v1", produto_id: "pr4", dia: somaDias(hoje, -1), criado_em: somaDias(hoje, -1) + "T15:00:00Z", quantidade: -1, preco_unit: 3200, custo_unit: 1450, forma_pagamento: "pix" },
+      { id: "v2", produto_id: "pr4", dia: somaDias(hoje, -3), criado_em: somaDias(hoje, -3) + "T14:00:00Z", quantidade: -1, preco_unit: 2800, custo_unit: 3000, forma_pagamento: "credito" },
+      { id: "v3", produto_id: "pr4", dia: somaDias(hoje, -40), criado_em: somaDias(hoje, -40) + "T13:00:00Z", quantidade: -1, preco_unit: 3500, custo_unit: 1800, forma_pagamento: "dinheiro" },
+      { id: "v4", produto_id: "pr1", dia: somaDias(hoje, -2), criado_em: somaDias(hoje, -2) + "T12:00:00Z", quantidade: -2, preco_unit: 35, custo_unit: 18, forma_pagamento: "dinheiro" },
+      ...vendasVariaveisPrev,
+    ],
+    produtosVariaveis: produtosPrev.filter((p) => p.variavel).map((p) => ({ id: p.id, nome: p.nome })),
     profissionais: [{ id: "b1", nome: "Bruno", comissao_pct: 40 }, { id: "b2", nome: "Rafael", comissao_pct: 45 }],
     pagamentosClube: clubePagamentos.map((pg) => ({ id: pg.id, valor: pg.valor, data: pg.data })),
     // Aba Caixa (fase 35): um gasto pago pela gaveta, um vale do Bruno, uma retirada do dono e dois fechamentos
@@ -211,8 +220,12 @@ let produtosPrev = [
   { id: "pr1", nome: "Pomada modeladora", custo: 18, preco: 35, estoque: 2, minimo: 3, foto: "", ativo: true },
   { id: "pr2", nome: "Óleo para barba", custo: 22, preco: 45, estoque: 9, minimo: 2, foto: "", ativo: true },
   { id: "pr3", nome: "Shampoo anticaspa", custo: null, preco: 30, estoque: 0, minimo: 1, foto: "", ativo: true },
+  // Preço variável (fase 43, a peça da prótese): sem preço nem estoque no cadastro; custo e preço entram a cada venda
+  { id: "pr4", nome: "Prótese capilar", custo: null, preco: 0, estoque: 0, minimo: 0, foto: "", ativo: true, variavel: true },
 ];
 let vendasPrev = [];
+// Vendas feitas na prévia (já no formato do banco): vão para o Financeiro da prévia junto com as de mentira abaixo
+let vendasVariaveisPrev = [];
 // Fichas de prótese falsas da prévia (lib/protese.js)
 const diasAtras = (n) => new Date(Date.now() - 3 * 36e5 - n * 864e5).toISOString().slice(0, 10);
 let protesePrev = [
@@ -369,7 +382,7 @@ equipeGestao.forEach((p) => {
   if (horarioEst[p.id]) Object.defineProperties(p, { agendaSempre: { get: () => horarioEst[p.id].sempre, enumerable: true }, publicadoAte: { get: () => publicadoAtePrev(p.id), enumerable: true }, temPadrao: { get: () => padroesPrev.has(p.id), set: () => {}, enumerable: true } });
 });
 
-module.exports = { modoAgenda: "semana", aplicarHorarioPrev, voltarAoPadraoPrev, pararPrev, coberturaPrev, padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, formPrev, produtosPrev, vendasPrev, protesePrev, leads, painel, semana };
+module.exports = { modoAgenda: "semana", aplicarHorarioPrev, voltarAoPadraoPrev, pararPrev, coberturaPrev, padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, formPrev, produtosPrev, vendasPrev, vendasVariaveisPrev, protesePrev, leads, painel, semana };
 Object.defineProperty(module.exports, "papel", { get: () => papel, set: (v) => { papel = v; }, enumerable: true });
 Object.defineProperty(module.exports, "googleAtivo", { get: () => googleAtivo, set: (v) => { googleAtivo = v; }, enumerable: true });
 Object.defineProperty(module.exports, "seq", { get: () => seq, set: (v) => { seq = v; }, enumerable: true });

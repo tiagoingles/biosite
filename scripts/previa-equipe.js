@@ -3,7 +3,7 @@
 const CL = require("../lib/clientes");
 const AUTO = require("../lib/automacoes");
 const D = require("./previa-dados");
-const { PORTA, hoje, somaDias, caixaMovPrev, esperaPrev, pedidos, clubePlanos, clubeAssinantes, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, produtosPrev, vendasPrev, protesePrev, semana } = D;
+const { PORTA, hoje, somaDias, caixaMovPrev, esperaPrev, pedidos, clubePlanos, clubeAssinantes, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, produtosPrev, vendasPrev, vendasVariaveisPrev, protesePrev, semana } = D;
 
 // Sempre responde (a última linha responde { ok: true }): quem chama só repassa o retorno.
 async function rotaEquipe({ res, q, metodo, b, json }) {
@@ -271,7 +271,7 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
       }
       // Produtos e estoque (lib/produtos.js): estado em memória da prévia
       if (q.area === "produtos") {
-        const baixo = (p) => p.ativo && p.estoque <= Math.max(0, p.minimo);
+        const baixo = (p) => p.ativo && !p.variavel && p.estoque <= Math.max(0, p.minimo);
         const lista = () => ({
           dono: D.papel !== "barbeiro",
           produtos: produtosPrev.map((p) => ({ ...p, baixo: baixo(p), ...(D.papel === "barbeiro" ? { custo: undefined, lucro: undefined } : { lucro: p.custo == null ? null : Math.round((p.preco - p.custo) * 100) / 100 }) })),
@@ -280,9 +280,17 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         });
         if (metodo === "GET") return json(res, 200, lista());
         const p = produtosPrev.find((x) => x.id === b.id);
-        if (b.acao === "criar") { produtosPrev.push({ id: "pr" + D.seq++, nome: b.nome, custo: Number(String(b.custo).replace(",", ".")) || null, preco: Number(String(b.preco).replace(",", ".")) || 0, estoque: Number(b.estoque) || 0, minimo: Number(b.minimo) || 0, foto: "", ativo: true }); return json(res, 201, { ok: true }); }
+        if (b.acao === "criar") { produtosPrev.push({ id: "pr" + D.seq++, nome: b.nome, custo: Number(String(b.custo).replace(",", ".")) || null, preco: Number(String(b.preco).replace(",", ".")) || 0, estoque: Number(b.estoque) || 0, minimo: Number(b.minimo) || 0, foto: "", ativo: true, variavel: b.preco_variavel === true }); return json(res, 201, { ok: true }); }
         if (!p) return json(res, 404, { message: "Produto não encontrado." });
-        if (b.acao === "estoque") { p.estoque += Number(b.quantidade) || 0; return json(res, 200, { estoque: p.estoque, baixo: baixo(p) }); }
+        if (b.acao === "estoque") { if (p.variavel) return json(res, 409, { message: p.nome + " não usa estoque: o custo e o preço são informados a cada venda." }); p.estoque += Number(b.quantidade) || 0; return json(res, 200, { estoque: p.estoque, baixo: baixo(p) }); }
+        if (b.acao === "vender" && p.variavel) {
+          // Igual ao servidor: "Pegou por" (custo) e "Vendeu por" (preço) são obrigatórios; sem estoque; abaixo do custo pode
+          const custo = valorPrevia(b.custo, null), preco = valorPrevia(b.preco, null);
+          if (custo == null || preco == null || Number.isNaN(custo) || Number.isNaN(preco)) return json(res, 400, { message: "Informe por quanto você pegou e por quanto vendeu, um valor de 0 a 100.000." });
+          vendasPrev.push(preco);
+          vendasVariaveisPrev.push({ id: "pv" + D.seq++, produto_id: p.id, dia: hoje, criado_em: new Date().toISOString(), quantidade: -1, preco_unit: preco, custo_unit: custo, forma_pagamento: b.forma_pagamento || null });
+          return json(res, 201, { estoque: 0, baixo: false, semEstoque: false, ...(D.papel === "barbeiro" ? {} : { lucro: Math.round((preco - custo) * 100) / 100 }) });
+        }
         if (b.acao === "vender") { const n = Number(b.quantidade) || 1; p.estoque -= n; for (let i = 0; i < n; i++) vendasPrev.push(p.preco); return json(res, 201, { estoque: p.estoque, baixo: baixo(p) }); }
         if (b.acao === "editar") { if (b.ativo !== undefined) p.ativo = b.ativo; if (b.preco !== undefined) p.preco = Number(String(b.preco).replace(",", ".")); if (b.custo !== undefined) p.custo = Number(String(b.custo).replace(",", ".")) || null; if (b.minimo !== undefined) p.minimo = Number(b.minimo); return json(res, 200, { ok: true }); }
         return json(res, 400, { message: "Ação desconhecida." });

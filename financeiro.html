@@ -169,14 +169,22 @@ button.perigo{color:var(--erro)}
     <p class="note">Cada venda entra no faturamento com o preço de compra do dia, e o lucro já sai certo. Toque em + quando chegar mercadoria e em − quando um produto sair sem venda (perda ou uso).</p>
     <p class="faixa-repor" id="avisoBaixo" hidden></p>
     <div id="listaProdutos"></div>
+    <div id="vendasVariaveis" style="display:grid;gap:8px" hidden>
+      <h3 style="margin:0;font-size:14px">Vendas de preço variável</h3>
+      <p class="note" id="notaVariaveis"></p>
+      <div id="totaisVariaveis"></div>
+      <div id="listaVariaveis"></div>
+    </div>
     <form id="formProduto" style="display:grid;gap:10px">
       <h3 style="margin:0;font-size:14px">Novo produto</h3>
       <label>Nome<input id="prodNome" required maxlength="80" placeholder="Ex.: Pomada modeladora 120 g"></label>
-      <div class="linha">
+      <label class="check"><input type="checkbox" id="prodVariavel"> Custo e preço mudam a cada venda (informar na hora de vender)</label>
+      <p class="note" id="notaVariavel" hidden>Para peças como a prótese: a cada venda você diz por quanto pegou e por quanto vendeu, e o lucro aparece aqui no Financeiro. Esse produto não usa estoque.</p>
+      <div class="linha" id="linhaPrecos">
         <label>Preço de compra (R$)<input id="prodCusto" inputmode="decimal" placeholder="0,00" maxlength="12"></label>
         <label>Preço de venda (R$)<input id="prodPreco" inputmode="decimal" placeholder="0,00" maxlength="12" required></label>
       </div>
-      <div class="linha">
+      <div class="linha" id="linhaEstoque">
         <label>Quantidade em estoque<input id="prodEstoque" type="number" min="0" step="1" value="0"></label>
         <label>Avisar quando chegar a<input id="prodMinimo" type="number" min="0" step="1" value="2"></label>
       </div>
@@ -241,6 +249,7 @@ button.perigo{color:var(--erro)}
       desenharDespesas(j.despesas);
       desenharInsumos(j.insumos);
       desenharPrecos(j);
+      desenharVariaveis(j);
       carregarProdutos();
       carregarCaixa();
     }).catch(function (err) {
@@ -446,6 +455,79 @@ button.perigo{color:var(--erro)}
     return { label: l, input: i };
   }
   function precoTexto(n) { return n == null ? "" : n.toFixed(2).replace(".", ","); }
+  var FORMAS = [["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"]];
+  function nomeDaForma(f) { var x = FORMAS.filter(function (y) { return y[0] === f; })[0]; return x ? x[1] : ""; }
+  // Desativar (ou ativar de novo) e Apagar: valem para qualquer produto
+  function botoesAtivarApagar(p) {
+    var bAtivo = el("button", p.ativo ? "perigo" : null, p.ativo ? "Desativar" : "Ativar de novo"); bAtivo.type = "button";
+    bAtivo.onclick = function () {
+      ocupado(bAtivo, apiProdutos({ acao: "editar", id: p.id, ativo: !p.ativo })).then(function () { carregarProdutos(); })
+        .catch(function (err) { msg("msgProdutos", err.message, "erro"); });
+    };
+    // Apagar: só produto que nunca foi vendido (o servidor confere; vendido só desativa)
+    var bApagar = el("button", "perigo", "Apagar"); bApagar.type = "button";
+    bApagar.onclick = function () {
+      if (!confirm("Apagar \"" + p.nome + "\"? Só dá para apagar produto que nunca foi vendido.")) return;
+      ocupado(bApagar, apiProdutos({ acao: "apagar", id: p.id })).then(function () { msg("msgProdutos", p.nome + " apagado.", "ok"); carregarProdutos(); })
+        .catch(function (err) { msg("msgProdutos", err.message, "erro"); });
+    };
+    return [bAtivo, bApagar];
+  }
+  // Produto de preço variável (a peça da prótese): não usa estoque. A cada venda a pessoa diz por quanto pegou e por quanto vendeu
+  function textoLucro(n) { return (n >= 0 ? "Lucro de " : "Prejuízo de ") + brl(Math.abs(n)); }
+  function venderVariavel(p, botao, pegou, vendeu, forma) {
+    if (!pegou.trim() || !vendeu.trim()) { msg("msgProdutos", "Informe por quanto pegou e por quanto vendeu (" + p.nome + ").", "erro"); return; }
+    if (!forma) { msg("msgProdutos", "Escolha como o cliente pagou (" + p.nome + ") antes de vender.", "erro"); return; }
+    ocupado(botao, apiProdutos({ acao: "vender", id: p.id, quantidade: 1, forma_pagamento: forma, custo: pegou, preco: vendeu })).then(function (r) {
+      msg("msgProdutos", "Venda de " + p.nome + " registrada." + (r.lucro != null ? " " + textoLucro(r.lucro) + "." : ""), "ok");
+      carregar();
+    }).catch(function (err) { msg("msgProdutos", err.message, "erro"); });
+  }
+  function desenharProdutoVariavel(item, p) {
+    item.appendChild(el("span", "note", "Custo e preço mudam a cada venda: você diz por quanto pegou e por quanto vendeu. Não usa estoque."));
+    var pegou = campo("Pegou por (custo) R$", "", { inputmode: "decimal", maxlength: "12", placeholder: "0,00" });
+    var vendeu = campo("Vendeu por R$", "", { inputmode: "decimal", maxlength: "12", placeholder: "0,00" });
+    var forma = el("select"); forma.setAttribute("aria-label", "Forma de pagamento de " + p.nome);
+    [["", "Pagou como?"]].concat(FORMAS).forEach(function (f) { var o = el("option", null, f[1]); o.value = f[0]; forma.appendChild(o); });
+    var vender = el("button", "main", "Vender"); vender.type = "button";
+    vender.onclick = function () { venderVariavel(p, vender, pegou.input.value, vendeu.input.value, forma.value); };
+    pegou.input.disabled = vendeu.input.disabled = forma.disabled = vender.disabled = !p.ativo;
+    var linha = el("div", "linha estoque");
+    [pegou.label, vendeu.label, forma, vender].forEach(function (x) { linha.appendChild(x); });
+    item.appendChild(linha);
+    var acoes = el("div", "linha"); botoesAtivarApagar(p).forEach(function (x) { acoes.appendChild(x); });
+    item.appendChild(acoes);
+  }
+  // Vendas de preço variável: total do mês por produto e cada venda com "pegou por", "vendeu por" e o lucro (ou prejuízo)
+  function desenharVariaveis(j) {
+    $("vendasVariaveis").hidden = !j.temVariaveis;
+    if (!j.temVariaveis) return;
+    var v = j.variaveis;
+    $("notaVariaveis").textContent = "Cada venda mostra por quanto você pegou, por quanto vendeu e o que sobrou. Esse lucro já está no Lucro dos cartões lá em cima.";
+    var tot = $("totaisVariaveis"); tot.textContent = "";
+    v.mes.produtos.forEach(function (t) {
+      var it = el("div", "item");
+      it.appendChild(el("b", null, t.produto + " · no mês (" + dataBr(v.mes.de) + " a " + dataBr(v.mes.ate) + ")"));
+      [["Vendas", String(t.vendas)], ["Vendeu por (total)", brl(t.vendido)], ["Pegou por (total)", brl(t.custo)], [t.lucro >= 0 ? "Lucro" : "Prejuízo", brl(Math.abs(t.lucro))]].forEach(function (l, i) {
+        var d = el("div", "detalhe" + (i === 3 ? " total" : ""));
+        d.appendChild(el("span", null, l[0]));
+        d.appendChild(el("b", null, l[1]));
+        it.appendChild(d);
+      });
+      tot.appendChild(it);
+    });
+    var lista = $("listaVariaveis"); lista.textContent = "";
+    lista.appendChild(el("span", "note", "Últimas vendas"));
+    v.vendas.forEach(function (x) {
+      var it = el("div", "item");
+      var topo = el("div", "topo");
+      topo.appendChild(el("b", null, x.produto + (x.unidades > 1 ? " (" + x.unidades + ")" : "")));
+      topo.appendChild(el("span", "note", dataBr(x.dia) + (x.forma ? " · " + nomeDaForma(x.forma) : "")));
+      it.appendChild(topo);
+      it.appendChild(el("span", "note", "Pegou por " + brl(x.pegouPor) + " · vendeu por " + brl(x.vendeuPor) + " · " + (x.lucro >= 0 ? "lucro de " : "prejuízo de ") + brl(Math.abs(x.lucro))));
+      lista.appendChild(it);
+    });
+  }
   function desenharProdutos(j) {
     var box = $("listaProdutos"); box.textContent = "";
     $("avisoBaixo").hidden = !j.baixos.length;
@@ -456,8 +538,10 @@ button.perigo{color:var(--erro)}
       var topo = el("div", "topo");
       topo.appendChild(el("b", null, p.nome));
       if (!p.ativo) topo.appendChild(el("span", "pill", "desativado"));
+      else if (p.variavel) topo.appendChild(el("span", "pill", "preço variável"));
       else if (p.baixo) topo.appendChild(el("span", "pill aviso", p.estoque <= 0 ? "acabou" : "estoque baixo"));
       item.appendChild(topo);
+      if (p.variavel) { desenharProdutoVariavel(item, p); box.appendChild(item); return; }
       item.appendChild(el("span", "note", "Venda " + brl(p.preco) + (p.custo != null ? " · compra " + brl(p.custo) + " · lucro " + brl(p.lucro) + " por unidade" : " · sem preço de compra (o lucro fica sem o custo)")));
       var linha = el("div", "linha estoque");
       var menos = el("button", null, "−"); menos.type = "button"; menos.setAttribute("aria-label", "Tirar 1 de " + p.nome + " sem venda");
@@ -491,29 +575,28 @@ button.perigo{color:var(--erro)}
         ocupado(bSalvar, apiProdutos({ acao: "editar", id: p.id, preco: ev.input.value, custo: ec.input.value, minimo: Number(em.input.value) })).then(function () { msg("msgProdutos", p.nome + " atualizado.", "ok"); carregarProdutos(); })
           .catch(function (err) { msg("msgProdutos", err.message, "erro"); });
       };
-      var bAtivo = el("button", p.ativo ? "perigo" : null, p.ativo ? "Desativar" : "Ativar de novo"); bAtivo.type = "button";
-      bAtivo.onclick = function () {
-        ocupado(bAtivo, apiProdutos({ acao: "editar", id: p.id, ativo: !p.ativo })).then(function () { carregarProdutos(); })
-          .catch(function (err) { msg("msgProdutos", err.message, "erro"); });
-      };
       var l2 = el("div", "linha"); [ev.label, ec.label, em.label].forEach(function (x) { l2.appendChild(x); });
-      // Apagar: só produto que nunca foi vendido (o servidor confere; vendido só desativa)
-      var bApagar = el("button", "perigo", "Apagar"); bApagar.type = "button";
-      bApagar.onclick = function () {
-        if (!confirm("Apagar \"" + p.nome + "\"? Só dá para apagar produto que nunca foi vendido.")) return;
-        ocupado(bApagar, apiProdutos({ acao: "apagar", id: p.id })).then(function () { msg("msgProdutos", p.nome + " apagado.", "ok"); carregarProdutos(); })
-          .catch(function (err) { msg("msgProdutos", err.message, "erro"); });
-      };
-      var l3 = el("div", "linha"); [bSalvar, bAtivo, bApagar].forEach(function (x) { l3.appendChild(x); });
+      var l3 = el("div", "linha"); [bSalvar].concat(botoesAtivarApagar(p)).forEach(function (x) { l3.appendChild(x); });
       [l1, l2, l3].forEach(function (x) { x.style.marginTop = "8px"; det.appendChild(x); });
       item.appendChild(det);
       box.appendChild(item);
     });
   }
+  // "Custo e preço mudam a cada venda" (a peça da prótese): sem preço e sem estoque no cadastro; os valores vêm a cada venda
+  function ajustarFormVariavel() {
+    var v = $("prodVariavel").checked;
+    $("notaVariavel").hidden = !v;
+    $("linhaPrecos").hidden = $("linhaEstoque").hidden = v;
+    $("prodPreco").required = !v;
+  }
+  $("prodVariavel").addEventListener("change", ajustarFormVariavel);
   $("formProduto").addEventListener("submit", function (e) {
     e.preventDefault();
-    apiProdutos({ acao: "criar", nome: $("prodNome").value.trim(), custo: $("prodCusto").value, preco: $("prodPreco").value, estoque: Number($("prodEstoque").value || 0), minimo: Number($("prodMinimo").value || 0) })
-      .then(function () { msg("msgProdutos", "Produto adicionado.", "ok"); e.target.reset(); $("prodEstoque").value = "0"; $("prodMinimo").value = "2"; carregarProdutos(); })
+    var corpo = $("prodVariavel").checked
+      ? { acao: "criar", nome: $("prodNome").value.trim(), preco_variavel: true }
+      : { acao: "criar", nome: $("prodNome").value.trim(), custo: $("prodCusto").value, preco: $("prodPreco").value, estoque: Number($("prodEstoque").value || 0), minimo: Number($("prodMinimo").value || 0) };
+    apiProdutos(corpo)
+      .then(function () { msg("msgProdutos", "Produto adicionado.", "ok"); e.target.reset(); $("prodEstoque").value = "0"; $("prodMinimo").value = "2"; ajustarFormVariavel(); carregarProdutos(); })
       .catch(function (err) { msg("msgProdutos", err.message, "erro"); });
   });
 

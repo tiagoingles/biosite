@@ -139,19 +139,56 @@
         P.janela({ titulo: "Nenhum produto cadastrado", conteudo: h("p", { class: "nota", texto: ctx.dono ? "Cadastre os produtos no Financeiro, em Produtos e estoque." : "O dono ainda não cadastrou os produtos que a barbearia vende." }), acoes: [{ texto: "Entendi", classe: "principal", valor: "ok" }] });
         return;
       }
-      var sel = h("select", { "aria-label": "Produto" }, ativos.map(function (p) { return h("option", { value: p.id, texto: p.nome + " · " + P.brl(p.preco) + (p.estoque <= 0 ? " · sem estoque" : " · " + p.estoque + " em estoque") }); }));
+      var sel = h("select", { "aria-label": "Produto" }, ativos.map(function (p) { return h("option", { value: p.id, texto: p.nome + (p.variavel ? " · preço variável" :" · " + P.brl(p.preco) + (p.estoque <= 0 ? " · sem estoque" : " · " + p.estoque + " em estoque")) }); }));
       var qtd = h("input", { type: "number", min: "1", max: "100", step: "1", value: "1", inputmode: "numeric" });
       var forma = h("select", { "aria-label": "Forma de pagamento" }, [h("option", { value: "", texto: "Escolha" })].concat(P.FORMAS.map(function (f) { return h("option", { value: f[0], texto: f[1] }); })));
+      // Produto de preço variável (a peça da prótese): sem estoque e sem preço fixo. A cada venda a pessoa diz por quanto
+      // pegou (custo) e por quanto vendeu; as duas caixas começam vazias de propósito. A venda é de uma peça por vez.
+      var pegou = h("input", { type: "text", inputmode: "decimal", maxlength: "12", placeholder: "0,00", autocomplete: "off", "aria-label": "Pegou por, em reais" });
+      var vendeu = h("input", { type: "text", inputmode: "decimal", maxlength: "12", placeholder: "0,00", autocomplete: "off", "aria-label": "Vendeu por, em reais" });
+      var resultado = h("p", { class: "nota p" });
+      var caixaQtd = h("label", { class: "campo" }, ["Quantidade", qtd]);
+      var caixaValores = h("div", { class: "grade" }, [h("label", { class: "campo" }, ["Pegou por (custo) R$", pegou]), h("label", { class: "campo" }, ["Vendeu por R$", vendeu]), resultado]);
+      function escolhido() { return ativos.filter(function (a) { return a.id === sel.value; })[0]; }
+      function numero(t) {
+        var s = String(t || "").replace(/[^\d,.]/g, "");
+        if (!s) return null;
+        var n = Number(s.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+        return isFinite(n) && n >= 0 ? n : null;
+      }
+      // Mostra os valores só no produto de preço variável; o dono vê na hora se vai dar lucro ou prejuízo (o barbeiro não vê o lucro)
+      function atualizar() {
+        var variavel = !!(escolhido() && escolhido().variavel);
+        caixaValores.hidden = !variavel;
+        caixaQtd.hidden = variavel;
+        var c = numero(pegou.value), v = numero(vendeu.value);
+        resultado.textContent = variavel && ctx.dono && c != null && v != null ? (v >= c ? "Lucro de " : "Atenção: prejuízo de ") + P.brl(Math.abs(Math.round((v - c) * 100) / 100)) + "." : "";
+        resultado.hidden = !resultado.textContent;
+      }
+      // Enter não pode fechar a janela com o que a pessoa digitou: ele passa para a próxima caixa
+      [[pegou, vendeu], [vendeu, forma]].forEach(function (par) { par[0].addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); par[1].focus(); } }); });
+      [sel, pegou, vendeu].forEach(function (x) { x.addEventListener(x === sel ? "change" : "input", atualizar); });
+      atualizar();
       P.janela({
         titulo: "Vender produto",
-        validar: function () { return forma.value ? "" : "Escolha a forma de pagamento."; },
-        conteudo: h("div", { class: "grade" }, [h("label", { class: "campo" }, ["Produto", sel]), h("label", { class: "campo" }, ["Quantidade", qtd]), h("label", { class: "campo" }, ["Forma de pagamento", forma]), j.hoje && j.hoje.unidades ? h("p", { class: "nota p", texto: "Hoje: " + j.hoje.unidades + " vendido(s), " + P.brl(j.hoje.bruto) + "." }) : null]),
+        validar: function () {
+          var pv = escolhido();
+          if (pv && pv.variavel) {
+            if (!pegou.value.trim() || !vendeu.value.trim()) return "Informe por quanto você pegou e por quanto vendeu.";
+            if (numero(pegou.value) == null || numero(vendeu.value) == null) return "Use só números nos valores, ex.: 1500,00";
+          }
+          return forma.value ? "" : "Escolha a forma de pagamento.";
+        },
+        conteudo: h("div", { class: "grade" }, [h("label", { class: "campo" }, ["Produto", sel]), caixaValores, caixaQtd, h("label", { class: "campo" }, ["Forma de pagamento", forma]), j.hoje && j.hoje.unidades ? h("p", { class: "nota p", texto: "Hoje: " + j.hoje.unidades + " vendido(s), " + P.brl(j.hoje.bruto) + "." }) : null]),
         acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Registrar venda", classe: "principal", valor: "ok" }],
       }).then(function (r) {
         if (r.valor !== "ok") return;
-        var p = ativos.filter(function (a) { return a.id === sel.value; })[0];
-        P.api("/api/equipe?area=produtos", { corpo: { acao: "vender", id: sel.value, quantidade: Number(qtd.value) || 1, forma_pagamento: forma.value } }).then(function (x) {
-          P.toast("Venda registrada" + (p ? ": " + p.nome : "") + "." + (x.baixo ? (ctx.dono ? " Estoque baixo: hora de repor." : " Estoque baixo: avise o dono.") : ""), "ok");
+        var p = escolhido();
+        var corpo = { acao: "vender", id: sel.value, quantidade: p && p.variavel ? 1 : Number(qtd.value) || 1, forma_pagamento: forma.value };
+        if (p && p.variavel) { corpo.custo = pegou.value.trim(); corpo.preco = vendeu.value.trim(); }
+        P.api("/api/equipe?area=produtos", { corpo: corpo }).then(function (x) {
+          var lucro = x.lucro == null ? "" : (x.lucro >= 0 ? " Lucro de " : " Prejuízo de ") + P.brl(Math.abs(x.lucro)) + ".";
+          P.toast("Venda registrada" + (p ? ": " + p.nome : "") + "." + lucro + (x.baixo ? (ctx.dono ? " Estoque baixo: hora de repor." : " Estoque baixo: avise o dono.") : ""), "ok");
           if (ctx.recarregar) ctx.recarregar();
         }).catch(function (e) { P.toast(e.message, "erro"); });
       });

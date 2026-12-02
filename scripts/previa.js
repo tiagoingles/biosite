@@ -7,7 +7,7 @@ const path = require("path");
 const CL = require("../lib/clientes");
 
 const RAIZ = path.join(__dirname, "..");
-const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
+const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm", ".css": "text/css; charset=utf-8", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
 
 // Dados fictícios e estado em memória: scripts/previa-dados.js; rotas de /api/equipe: scripts/previa-equipe.js
 const D = require("./previa-dados");

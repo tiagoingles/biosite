@@ -16,13 +16,13 @@
   const PONTOS = { testa: 10, esquerda: 234, direita: 454, queixo: 152 };
 
   // Os modelos de prótese. O código é o que vai junto com o agendamento (pedidos.protese_modelo).
-  // proporcao = altura/largura da imagem; ancoraY = onde, de cima para baixo (0 a 1), fica a linha do cabelo;
+  // proporcao = altura/largura da imagem; ancoraY = onde, de cima para baixo (0 a 1), fica a linha do cabelo no centro da testa;
   // escala = largura da imagem / largura do rosto. Para trocar uma imagem provisória pela final, só mude o arquivo.
   const MODELOS = [
-    { codigo: "natural", nome: "Natural", arquivo: "protese-modelos/natural.svg", proporcao: 0.5, ancoraY: 0.8, escala: 1.25 },
-    { codigo: "volume", nome: "Volume", arquivo: "protese-modelos/volume.svg", proporcao: 0.5, ancoraY: 0.8, escala: 1.35 },
-    { codigo: "entradas", nome: "Entradas", arquivo: "protese-modelos/entradas.svg", proporcao: 0.5, ancoraY: 0.8, escala: 1.25 },
-    { codigo: "topo", nome: "Topo", arquivo: "protese-modelos/topo.svg", proporcao: 0.5, ancoraY: 0.8, escala: 1.0 },
+    { codigo: "natural", nome: "Natural", arquivo: "protese-modelos/natural.svg", proporcao: 0.5, ancoraY: 0.5, escala: 1.25 },
+    { codigo: "volume", nome: "Volume", arquivo: "protese-modelos/volume.svg", proporcao: 0.5, ancoraY: 0.5, escala: 1.35 },
+    { codigo: "entradas", nome: "Entradas", arquivo: "protese-modelos/entradas.svg", proporcao: 0.5, ancoraY: 0.62, escala: 1.25 },
+    { codigo: "topo", nome: "Topo", arquivo: "protese-modelos/topo.svg", proporcao: 0.5, ancoraY: 0.55, escala: 1.0 },
   ];
 
   function modeloPorCodigo(codigo) {
@@ -54,6 +54,18 @@
     return { cx: ancoraX + cima.x * recuo, cy: ancoraY + cima.y * recuo, w: w, h: h, angulo: angulo };
   }
 
+  // Guia de posição na tela (em frações da imagem): o rosto deve ficar com esta largura e neste centro.
+  const GUIA = { largura: 0.48, centroX: 0.5, centroY: 0.46 };
+
+  // Diz se o rosto está bem posicionado no guia (tamanho e centro). Pontos de 0 a 1, como o MediaPipe devolve.
+  function rostoNoGuia(pontos) {
+    if (!pontos) return false;
+    const t = pontos[PONTOS.testa], e = pontos[PONTOS.esquerda], d = pontos[PONTOS.direita], q = pontos[PONTOS.queixo];
+    if (!t || !e || !d || !q) return false;
+    const larg = Math.abs(d.x - e.x), cx = (d.x + e.x) / 2, cy = (t.y + q.y) / 2;
+    return Math.abs(larg - GUIA.largura) < 0.12 && Math.abs(cx - GUIA.centroX) < 0.1 && Math.abs(cy - GUIA.centroY) < 0.1;
+  }
+
   // Navegadores dentro de aplicativos (Instagram, Facebook, WhatsApp, TikTok...) costumam bloquear a câmera.
   function navegadorDeApp(ua) {
     return /Instagram|FBAN|FBAV|FB_IAB|WhatsApp|TikTok|musical_ly|Line\/|MicroMessenger|Snapchat/i.test(ua || "");
@@ -77,7 +89,7 @@
 
   const api = {
     PONTOS: PONTOS, MODELOS: MODELOS, AVISO: AVISO,
-    modeloPorCodigo: modeloPorCodigo, calcularEncaixe: calcularEncaixe,
+    modeloPorCodigo: modeloPorCodigo, calcularEncaixe: calcularEncaixe, rostoNoGuia: rostoNoGuia, GUIA: GUIA,
     navegadorDeApp: navegadorDeApp, mensagemErro: mensagemErro,
   };
 
@@ -140,17 +152,25 @@
     fechar.setAttribute("aria-label", "Fechar");
     topo.appendChild(fechar);
     const palco = el("div", "position:relative;width:100%;max-width:520px;margin:0 auto;background:#111;min-height:200px");
-    const video = el("video", "width:100%;display:none");
+    const video = el("video", "width:100%;max-height:58vh;object-fit:contain;display:none");
     video.setAttribute("playsinline", ""); video.muted = true; video.autoplay = true;
-    const foto = el("img", "width:100%;display:none");
-    const tela = el("canvas", "position:absolute;left:0;top:0;width:100%;height:100%");
+    const foto = el("img", "width:100%;max-height:58vh;object-fit:contain;display:none");
+    const tela = el("canvas", "position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain");
+    // Guia de posição (listras): oval do rosto, linha do meio, linha dos olhos e linha do cabelo
+    const guia = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    guia.setAttribute("viewBox", "0 0 100 133"); guia.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    guia.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none";
+    guia.innerHTML = '<g fill="none" stroke="#fff" stroke-width="0.7" stroke-dasharray="3 2.4" opacity="0.9">' +
+      '<ellipse id="guiaOval" cx="50" cy="61" rx="24" ry="33"/><line x1="50" y1="20" x2="50" y2="104"/><line x1="30" y1="54" x2="70" y2="54"/><line x1="36" y1="34" x2="64" y2="34"/></g>';
     const msg = el("div", "position:absolute;left:0;right:0;top:0;padding:24px 18px;text-align:center;font-size:15px;line-height:1.4");
-    palco.appendChild(video); palco.appendChild(foto); palco.appendChild(tela); palco.appendChild(msg);
+    palco.appendChild(video); palco.appendChild(foto); palco.appendChild(tela); palco.appendChild(guia); palco.appendChild(msg);
+    const dica = el("div", "text-align:center;font-size:13px;color:#fff;padding:8px 14px 0;display:none", "Encaixe o rosto no desenho: olhos na linha do meio e a testa na linha de cima.");
     const aviso = el("div", "text-align:center;font-size:12px;color:#bbb;padding:8px 14px", AVISO);
     const chips = el("div", "display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:6px 14px");
-    const controles = el("div", "max-width:520px;width:100%;margin:0 auto;padding:0 14px 8px;box-sizing:border-box");
-    const acoes = el("div", "display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:8px 14px 20px");
-    fundo.appendChild(topo); fundo.appendChild(palco); fundo.appendChild(aviso); fundo.appendChild(chips); fundo.appendChild(controles); fundo.appendChild(acoes);
+    const controles = el("details", "max-width:520px;width:100%;margin:0 auto;padding:0 14px 8px;box-sizing:border-box");
+    controles.appendChild(el("summary", "cursor:pointer;font-size:14px;color:#ddd;padding:6px 0", "Ajustar tamanho, altura, giro e cor"));
+    const acoes = el("div", "display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px 14px 16px;position:sticky;bottom:0;background:#000;margin-top:auto");
+    fundo.appendChild(topo); fundo.appendChild(palco); fundo.appendChild(dica); fundo.appendChild(aviso); fundo.appendChild(chips); fundo.appendChild(controles); fundo.appendChild(acoes);
 
     const botao = function (texto, forte) {
       return el("button", "border:0;border-radius:22px;padding:11px 16px;font-size:15px;cursor:pointer;" + (forte ? "background:#fff;color:#000;font-weight:600" : "background:#333;color:#fff"), texto);
@@ -186,7 +206,13 @@
       rotulo.appendChild(barra); controles.appendChild(rotulo);
     });
 
-    function mostrarMsg(texto) { msg.textContent = texto || ""; msg.style.display = texto ? "block" : "none"; }
+    // Com a imagem na tela, o aviso fica embaixo (para não cobrir o guia); sem imagem, no alto
+    function mostrarMsg(texto) {
+      const comImagem = estado.modo === "camera" || estado.modo === "foto";
+      msg.style.top = comImagem ? "auto" : "0"; msg.style.bottom = comImagem ? "0" : "auto";
+      msg.style.background = comImagem ? "rgba(0,0,0,0.6)" : "none"; msg.style.padding = comImagem ? "10px 14px" : "24px 18px";
+      msg.textContent = texto || ""; msg.style.display = texto ? "block" : "none";
+    }
 
     function desenhar(largura, altura, resultado) {
       if (tela.width !== largura) tela.width = largura;
@@ -217,11 +243,19 @@
       if (estado.fechado || estado.modo !== "camera") return;
       if (video.readyState >= 2 && video.currentTime !== ultimoTempo) {
         ultimoTempo = video.currentTime;
-        const achou = desenhar(video.videoWidth, video.videoHeight, rastreio.video.detectForVideo(video, performance.now()));
+        const resultado = rastreio.video.detectForVideo(video, performance.now());
+        const achou = desenhar(video.videoWidth, video.videoHeight, resultado);
+        pintarGuia(achou && rostoNoGuia(resultado.faceLandmarks[0]));
         if (achou !== achouAntes) { achouAntes = achou; mostrarMsg(achou ? "" : "Não encontrei o rosto. Fique de frente e com boa luz."); }
       }
       requestAnimationFrame(function () { laco(rastreio); });
     }
+
+    function mostrarGuia(sim) {
+      guia.style.display = sim ? "block" : "none"; dica.style.display = sim ? "block" : "none";
+      if (!sim) pintarGuia(false);
+    }
+    function pintarGuia(certo) { guia.firstChild.setAttribute("stroke", certo ? "#4ade80" : "#fff"); }
 
     function pararCamera() {
       if (estado.fluxo) estado.fluxo.getTracks().forEach(function (t) { t.stop(); });
@@ -229,7 +263,7 @@
     }
 
     function mostrarErro(nome) {
-      pararCamera(); estado.modo = null;
+      pararCamera(); estado.modo = null; mostrarGuia(false);
       video.style.display = "none";
       mostrarMsg(mensagemErro(nome, emApp));
       salvar.style.display = "none";
@@ -237,7 +271,7 @@
 
     async function abrirCamera() {
       mostrarMsg("Abrindo a câmera…");
-      pararCamera(); foto.style.display = "none"; salvar.style.display = "none";
+      pararCamera(); foto.style.display = "none"; salvar.style.display = "none"; mostrarGuia(false);
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return mostrarErro("sem-camera-api");
       let rastreio;
       try { estado.fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }); } catch (e) { return mostrarErro(e && e.name); }
@@ -246,13 +280,13 @@
       video.srcObject = estado.fluxo;
       video.style.display = "block"; video.style.transform = "scaleX(-1)"; tela.style.transform = "scaleX(-1)";
       try { await video.play(); } catch (e) { return mostrarErro(e && e.name); }
-      estado.modo = "camera"; salvar.style.display = ""; mostrarMsg("");
+      estado.modo = "camera"; salvar.style.display = ""; mostrarMsg(""); mostrarGuia(true);
       laco(rastreio);
     }
 
     async function usarFoto(arq) {
       if (!arq) return;
-      pararCamera(); estado.modo = null; video.style.display = "none";
+      pararCamera(); estado.modo = null; mostrarGuia(false); video.style.display = "none";
       mostrarMsg("Procurando o rosto…");
       let rastreio;
       try { rastreio = await carregarRastreio(); } catch (e) { return mostrarErro("rastreio"); }

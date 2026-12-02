@@ -155,3 +155,28 @@ test("rastreio do rosto roda com arquivos do próprio site (a política de segur
   assert.match(csp, /script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';/);
   assert.ok(!/jsdelivr|googleapis\.com\/mediapipe/.test(csp), "sem terceiros na política");
 });
+
+test("guia de posição: só considera o rosto no lugar quando tem o tamanho e o centro do desenho", () => {
+  const p = (largura, cx, topoY, queixoY) => {
+    const a = [];
+    a[S.PONTOS.testa] = { x: cx, y: topoY };
+    a[S.PONTOS.queixo] = { x: cx, y: queixoY };
+    a[S.PONTOS.esquerda] = { x: cx - largura / 2, y: (topoY + queixoY) / 2 };
+    a[S.PONTOS.direita] = { x: cx + largura / 2, y: (topoY + queixoY) / 2 };
+    return a;
+  };
+  assert.equal(S.rostoNoGuia(p(0.48, 0.5, 0.28, 0.64)), true, "no lugar");
+  assert.equal(S.rostoNoGuia(p(0.2, 0.5, 0.28, 0.64)), false, "longe demais");
+  assert.equal(S.rostoNoGuia(p(0.8, 0.5, 0.28, 0.64)), false, "perto demais");
+  assert.equal(S.rostoNoGuia(p(0.48, 0.8, 0.28, 0.64)), false, "de lado");
+  assert.equal(S.rostoNoGuia(p(0.48, 0.5, 0.6, 0.95)), false, "muito embaixo");
+  assert.equal(S.rostoNoGuia(null), false);
+  assert.equal(S.rostoNoGuia([]), false);
+});
+
+test("tela do simulador: vídeo limitado a 58% da altura, guia de posição e botões fixos no pé", () => {
+  const txt = lerArq("simulador.js");
+  assert.match(txt, /max-height:58vh/);
+  assert.match(txt, /Encaixe o rosto no desenho/);
+  assert.match(txt, /position:sticky;bottom:0/);
+});

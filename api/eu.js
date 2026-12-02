@@ -8,6 +8,7 @@
 //   "agenda-dia-salvar" { dia, inicio, fim, almocoInicio, almocoFim, confirmar }
 //   "agenda-semana-salvar" { dias: [{ dia, inicio, fim, almocoInicio, almocoFim, folga }], confirmar }
 //   "padrao-salvar" { dias: [{ dow, trabalha, inicio, fim, almocoInicio, almocoFim }] }  horário padrão da semana (GET ?padrao=1 lê)
+//   "horario-aplicar" { escopo: sempre|mes|semana|dia, dias, de, dia, trocarAjustes, simular } / "horario-parar" / "horario-voltar" { dia }  horário com validade
 //   "config-barbearia" { agendaPublicacao: sempre|semana|dia }  o dono escolhe como a agenda aparece no site
 //   "bloqueio-criar" { dia, inicio, fim, motivo } / "bloqueio-remover" { id } / "bloqueio-editar" { id, inicio, fim, motivo }
 //   "virar-barbeiro" { profissionalId? }  o dono passa a atender também (vira dono-barbeiro); com profissionalId,
@@ -16,7 +17,7 @@ const crypto = require("crypto");
 const { rest, linkDeEnvio, cfg } = require("../lib/supabase");
 const { usuarioDaRequisicao, perfilDe, perfilDoContexto, barbeariaDe, ehAdminDaPlataforma, ehAdmin, papelDemo, profissionalDemo } = require("../lib/conta");
 const { dataValida, hojeBr } = require("../lib/horarios");
-const { agendaDoDia, agendaDaSemana, salvarDia, salvarSemana, criarBloqueio, removerBloqueio, editarBloqueio, lerPadrao, salvarPadraoDoBarbeiro, escolherModo } = require("../lib/agenda-dia");
+const { agendaDoDia, agendaDaSemana, salvarDia, salvarSemana, criarBloqueio, removerBloqueio, editarBloqueio, lerPadrao, salvarPadraoDoBarbeiro, escolherModo, aplicarHorario, pararDeAbrir, voltarAoPadrao } = require("../lib/agenda-dia");
 const { falha, corpoDe, UUID } = require("../lib/seguranca");
 
 // Foto do próprio barbeiro: JPG, PNG ou WebP até 5 MB, no bucket público "midia"
@@ -170,6 +171,15 @@ module.exports = async (req, res) => {
         if (b.acao === "bloqueio-editar") return res.status(200).json({ bloqueio: await editarBloqueio(meu.id, b.id, b) });
         await removerBloqueio(meu.id, b.id);
         return res.status(200).json({ ok: true });
+      }
+
+      // Horário com validade (fase 42), só da própria agenda
+      if (b.acao === "horario-aplicar" || b.acao === "horario-parar" || b.acao === "horario-voltar") {
+        const meu = await meuProfissional(u.id);
+        if (!meu) return res.status(403).json({ message: "Sua conta não tem agenda de atendimento." });
+        if (b.acao === "horario-parar") return res.status(200).json(await pararDeAbrir(meu.id));
+        if (b.acao === "horario-voltar") return res.status(200).json(await voltarAoPadrao(meu.id, b.dia));
+        return res.status(200).json(await aplicarHorario(meu.id, b));
       }
 
       if (b.acao === "padrao-salvar") {

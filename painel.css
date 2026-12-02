@@ -667,3 +667,16 @@ html.q-sem-rolagem, html.q-sem-rolagem body { overflow: hidden; }
 .esp-item .selo { justify-self: start; }
 .esp-pos { flex: none; min-width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center; font-weight: 800; background: var(--acento-fundo); color: var(--acento-forte); }
 .esp-dia { font-size: 15px; margin: 4px 0 0; }
+
+/* ---------- janela "Horário de ..." (fase 42) ---------- */
+.vale-para { display: grid; gap: 8px; }
+.vale-opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 420px) { .vale-opcoes { grid-template-columns: minmax(0, 1fr); } }
+.opcao-vale { display: grid; gap: 4px; align-content: start; text-align: left; padding: 12px; min-height: 64px; border-radius: 12px; border: 1px solid var(--linha); background: var(--cartao-2); color: var(--texto); cursor: pointer; font: inherit; }
+.opcao-vale b { font-size: 15px; }
+.opcao-vale small { color: var(--suave); font-size: 12px; line-height: 1.35; }
+.opcao-vale.ativa { border: 2px solid var(--acento); background: var(--acento-fundo); padding: 11px; }
+.opcao-vale.ativa b::before { content: "✓ "; }
+.cliente-aviso { flex-wrap: wrap; }
+.cliente-aviso .cresce { flex: 1 1 100%; min-width: 0; }
+.cliente-aviso .linha { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

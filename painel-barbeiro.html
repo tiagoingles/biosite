@@ -78,6 +78,7 @@
       <div class="kpis" id="kpisDia" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div>
       <div class="linha">
         <button type="button" class="botao principal" id="btnAgendarDia"></button>
+        <button type="button" class="botao" id="btnHorarioDia"></button>
         <button type="button" class="botao" id="btnEncaixeDia"></button>
         <button type="button" class="botao" id="btnHoje">Hoje</button>
         <button type="button" class="botao fantasma" id="btnCsvDia"></button>
@@ -91,14 +92,9 @@
 
   <section class="tela duas" data-tela="horarios" hidden>
     <section class="cartao">
-      <div class="cartao-topo"><h2>Minha semana</h2></div>
-      <p class="nota p">Só os dias publicados aparecem no site para os clientes agendarem.</p>
-      <div id="semana"></div>
-    </section>
-    <section class="cartao">
-      <div class="cartao-topo"><h2>Meu horário padrão</h2></div>
-      <p class="nota p">Os dias e horários em que você costuma atender. Quando o dono deixa a agenda "sempre aberta", o site usa este horário.</p>
-      <div id="padrao"></div>
+      <div class="cartao-topo"><h2>Meu horário</h2></div>
+      <p class="nota p">Os dias e horários em que você atende e até quando valem: sempre, o mês todo, a semana ou só um dia. Só os dias publicados aparecem no site.</p>
+      <div class="linha"><button type="button" class="botao principal" id="btnMeuHorario"></button><button type="button" class="botao" id="btnMudarDia"></button></div>
     </section>
     <section class="cartao">
       <div class="cartao-topo"><h2>Bloquear horário</h2></div>
@@ -182,6 +178,9 @@
   P.trocar($("btnHorarios"), [P.icone("whats"), "Mandar horários"]);
   P.trocar($("btnVender"), [P.icone("dinheiro"), "Vender produto"]);
   P.trocar($("btnAgendarDia"), [P.icone("agenda"), "Agendar"]);
+  P.trocar($("btnHorarioDia"), [P.icone("relogio"), "Horário do dia"]);
+  P.trocar($("btnMeuHorario"), [P.icone("agenda"), "Meu horário"]);
+  P.trocar($("btnMudarDia"), [P.icone("relogio"), "Mudar um dia"]);
   P.trocar($("btnEncaixeDia"), [P.icone("mais_um"), "Encaixe"]);
   P.trocar($("diaAnt"), P.icone("seta_esq"));
   P.trocar($("diaProx"), P.icone("seta_dir"));
@@ -249,22 +248,23 @@
     }).catch(function (e) { P.toast(e.message, "erro"); });
   }
 
-  // Modo "Por semana": de sexta a domingo, avisa se a próxima semana ainda não tem nenhum dia publicado
-  var proximaSemanaVista = null;
-  function faixaProximaSemana(faixa) {
-    var modo = (eu && eu.barbearia && eu.barbearia.agenda_publicacao) || "semana";
-    var seg = P.segundaDaProxima();
-    if (modo !== "semana" || !seg) return;
-    var mostrar = function (vazia) {
-      proximaSemanaVista = { seg: seg, vazia: vazia };
-      if (!vazia || !faixa.isConnected) return;
-      Array.prototype.forEach.call(faixa.querySelectorAll(".prox-semana"), function (x) { x.remove(); });
-      faixa.appendChild(h("div", { class: "aviso-faixa alerta prox-semana" }, [h("span", { texto: "A próxima semana ainda não está no site. Publique para os clientes poderem agendar." }), h("a", { href: "#horarios", class: "botao p principal", texto: "Publicar a próxima semana" })]));
-    };
-    if (proximaSemanaVista && proximaSemanaVista.seg === seg) { mostrar(proximaSemanaVista.vazia); return; }
-    P.api("/api/eu?semana=1&dias=7&de=" + seg).then(function (s) {
-      mostrar(!s.dias.some(function (x) { return x.agenda && x.agenda.confirmadaEm; }));
-    }).catch(function () {});
+  // Horário com validade: sempre, o mês todo, a semana ou só um dia
+  function abrirHorario(escopo, dia) {
+    P.janelaHorario({
+      nome: P.primeiroNome(((eu && eu.profissional) || {}).nome) || "você",
+      escopo: escopo,
+      dia: dia,
+      ctx: ctx,
+      api: {
+        padrao: function () { return P.api("/api/eu?padrao=1"); },
+        diaDe: function (d) { return P.api("/api/eu?semana=1&dias=1&de=" + d).then(function (s) { return s.dias[0]; }); },
+        aplicar: function (c) { return P.api("/api/eu", { corpo: Object.assign({ acao: "horario-aplicar" }, c) }); },
+        parar: function () { return P.api("/api/eu", { corpo: { acao: "horario-parar" } }); },
+        voltar: function (d) { return P.api("/api/eu", { corpo: { acao: "horario-voltar", dia: d } }); },
+      },
+      bloqueios: function (d) { abrirBloqueiosEm(d); },
+      aoMudar: function () { carregar(); if (location.hash === "#agenda") carregarDia(); if (bloqueios) bloqueios.recarregar(); },
+    });
   }
 
   function desenharHoje(d) {
@@ -279,14 +279,10 @@
     if (minha && minha.agenda && minha.agenda.publicada) {
       P.trocar(faixa, h("div", { class: "aviso-faixa ok" }, [h("span", { texto: "Sua agenda de hoje está no site: " + minha.agenda.inicio + " às " + minha.agenda.fim + (minha.agenda.almocoInicio ? " (almoço " + minha.agenda.almocoInicio + "–" + minha.agenda.almocoFim + ")" : "") + "." }), h("a", { href: "#horarios", texto: "Ajustar" })]));
     } else {
-      var modo = (eu && eu.barbearia && eu.barbearia.agenda_publicacao) || "semana";
-      var texto = "Sua agenda de hoje ainda não está no site. Os clientes não conseguem agendar com você.";
-      var botao = "Publicar agenda", destino = "#horarios";
-      if (modo === "dia") { texto = "Confirme a agenda de hoje para os clientes poderem agendar com você."; botao = "Confirmar agenda do dia"; }
-      if (modo === "sempre") { texto = "A agenda do site abre sozinha, mas hoje você não está com horário aberto. Se hoje não é folga, defina o seu horário padrão."; botao = "Horário padrão"; destino = "#horarios"; }
-      P.trocar(faixa, h("div", { class: "aviso-faixa alerta" }, [h("span", { texto: texto }), h("a", { href: destino, class: "botao p principal", texto: botao })]));
+      P.trocar(faixa, h("div", { class: "aviso-faixa alerta" }, [h("span", { texto: "Sua agenda de hoje ainda não está no site. Os clientes não conseguem agendar com você hoje." }), h("button", { type: "button", class: "botao p principal", texto: "Horário de hoje", onclick: function () { abrirHorario("dia", P.hoje()); } })]));
     }
-    faixaProximaSemana(faixa);
+    // Quando a agenda do site está vazia ou acabando
+    P.avisosDeCobertura(d.equipe, function () { abrirHorario("semana"); }, true).forEach(function (a) { faixa.appendChild(a); });
 
     // Indicadores
     var pct = Number(prof.comissao_pct || 0);
@@ -338,6 +334,9 @@
   $("diaProx").onclick = function () { dia = P.somaDias(dia, 1); $("dia").value = dia; carregarDia(); };
   $("btnHoje").onclick = function () { dia = P.hoje(); $("dia").value = dia; carregarDia(); };
   $("btnAgendarDia").onclick = function () { P.agendar(ctx, { dia: dia }); };
+  $("btnHorarioDia").onclick = function () { abrirHorario("dia", dia); };
+  $("btnMeuHorario").onclick = function () { abrirHorario(); };
+  $("btnMudarDia").onclick = function () { abrirHorario("dia", P.hoje()); };
   $("btnEncaixeDia").onclick = function () { P.encaixe(ctx, { dia: dia }); };
   // Agenda em quadro (painel-quadro.js) ou em lista; a escolha fica guardada neste aparelho
   P.trocar(document.querySelector('#modoAgenda [data-modo="quadro"]'), [P.icone("agenda"), "Quadro"]);
@@ -379,18 +378,25 @@
   };
 
   // ---------- Horários ----------
-  var semana = null, bloqueios = null;
+  var bloqueios = null;
   function abrirHorarios() {
-    if (semana) return;
-    semana = P.editorSemana($("semana"), {
-      carregar: function (de) { return P.api("/api/eu?semana=1&dias=7&de=" + de); },
-      salvar: function (dias, confirmar) { return P.api("/api/eu", { corpo: { acao: "agenda-semana-salvar", dias: dias, confirmar: confirmar } }).then(function (r) { carregar(); if (bloqueios) bloqueios.recarregar(); return r; }); },
+    if (bloqueios) return;
+    bloqueios = criarBloqueios();
+  }
+  function criarBloqueios(dia) {
+    return P.editorBloqueios($("bloqueios"), {
+      dia: dia,
+      carregar: function () { return P.api("/api/eu?semana=1&dias=14&de=" + P.hoje()); },
+      criar: function (c) { return P.api("/api/eu", { corpo: Object.assign({ acao: "bloqueio-criar" }, c) }); },
+      remover: function (id) { return P.api("/api/eu", { corpo: { acao: "bloqueio-remover", id: id } }); },
     });
-    P.editorPadrao($("padrao"), {
-      carregar: function () { return P.api("/api/eu?padrao=1"); },
-      salvar: function (dias) { return P.api("/api/eu", { corpo: { acao: "padrao-salvar", dias: dias } }).then(function (r) { carregar(); return r; }); },
-    });
-    bloqueios = P.editorBloqueios($("bloqueios"), {
+  }
+  // "Bloquear só um intervalo" da janela do horário: mostra o formulário de bloqueios já naquela data
+  function abrirBloqueiosEm(d) {
+    var caixa = h("div", { class: "grade" });
+    P.janela({ titulo: "Bloquear horário", conteudo: caixa, acoes: [{ texto: "Fechar", valor: "cancelar" }] }).then(function () { if (bloqueios) bloqueios.recarregar(); });
+    P.editorBloqueios(caixa, {
+      dia: d,
       carregar: function () { return P.api("/api/eu?semana=1&dias=14&de=" + P.hoje()); },
       criar: function (c) { return P.api("/api/eu", { corpo: Object.assign({ acao: "bloqueio-criar" }, c) }); },
       remover: function (id) { return P.api("/api/eu", { corpo: { acao: "bloqueio-remover", id: id } }); },

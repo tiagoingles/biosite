@@ -89,7 +89,7 @@ const servidor = http.createServer(async (req, res) => {
     }
     if (u.pathname === "/api/eu") {
       if (metodo === "GET" && q.padrao === "1") return json(res, 200, D.padraoPrev("b1"));
-      if (metodo === "GET" && (q.semana === "1" || q.agenda === "1")) return json(res, 200, semana(q.de || q.dia || hoje, q.dias));
+      if (metodo === "GET" && (q.semana === "1" || q.agenda === "1")) return json(res, 200, semana(q.de || q.dia || hoje, q.dias, "b1"));
       if (metodo === "GET" && D.papel === "admin") {
         return json(res, 200, { usuario: { id: "u0", email: "tiago@exemplo.com" }, perfil: null, admin: true, leads, formularios: [{ id: "ff000000-0000-4000-8000-000000000001", token: formPrev.token, nome: (formPrev.dados.barbearia && formPrev.dados.barbearia.nome) || "Dom Manolo Barbearia", whatsapp: "81999990000", status: formPrev.status, criado_em: new Date().toISOString(), enviado_em: formPrev.status === "enviado" ? new Date().toISOString() : null, resumo: { servicos: (formPrev.dados.servicos || []).filter((s) => s.nome).length, produtos: (formPrev.dados.produtos || []).filter((s) => s.nome).length, insumos: 0, barbeiros: (formPrev.dados.barbeiros || []).filter((s) => s.nome).length, fotos: 0, email: (formPrev.dados.dono || {}).email || "" } }], barbearias: [
           { id: "x", slug: "gw-barbearia", nome: "GW Barbearia", temTeste: true, equipe: [{ id: "b1", nome: "Bruno (teste)", temAcesso: true }, { id: "b2", nome: "Rafael (teste)", temAcesso: false }] },
@@ -109,6 +109,9 @@ const servidor = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true, modo: D.modoAgenda, abertos: D.modoAgenda === "sempre" ? 26 : 0, semPadrao: D.modoAgenda === "sempre" ? sem : [] });
       }
       if (b.acao === "padrao-salvar") return json(res, 200, D.salvarPadraoPrev("b1", b.dias, 8));
+      if (b.acao === "horario-aplicar") return json(res, 200, D.aplicarHorarioPrev("b1", b));
+      if (b.acao === "horario-parar") return json(res, 200, D.pararPrev("b1"));
+      if (b.acao === "horario-voltar") return json(res, 200, D.voltarAoPadraoPrev("b1", b.dia));
       if (b.acao === "config-barbearia" && b.whatsapp !== undefined) {
         const n = soNumeros(b.whatsapp);
         if (n && !/^\d{10,11}$/.test(n)) return json(res, 400, { message: "Confira o WhatsApp: DDD e número." });

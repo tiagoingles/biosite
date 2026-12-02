@@ -855,122 +855,7 @@
     });
   }
 
-  // ---------- editor da semana ----------
-  // opcoes: { carregar(de) -> Promise({dias}), salvar(dias, confirmar) -> Promise, titulo }
-  function editorSemana(caixa, opcoes) {
-    var de = P.hoje();
-    var estado = [];
-    function linha(d) {
-      var a = d.agenda, pd = d.padrao || {};
-      var base = a || pd;
-      var trabalha = a ? !!a.confirmadaEm : pd.trabalha !== false;
-      var publicado = !!(a && a.confirmadaEm);
-      var ini = h("input", { type: "time", value: base.inicio || "09:00", step: 900, "aria-label": "Início" });
-      var fim = h("input", { type: "time", value: base.fim || "18:00", step: 900, "aria-label": "Fim" });
-      var ai = h("input", { type: "time", value: base.almocoInicio || "", step: 900, "aria-label": "Início do almoço" });
-      var af = h("input", { type: "time", value: base.almocoFim || "", step: 900, "aria-label": "Fim do almoço" });
-      var chave = h("input", { type: "checkbox", checked: trabalha, "aria-label": "Trabalha neste dia" });
-      var horas = h("div", { class: "horas" }, [
-        h("label", null, ["Início", ini]), h("label", null, ["Fim", fim]), h("label", null, ["Almoço de", ai]), h("label", null, ["até", af]),
-      ]);
-      var bloq = (d.bloqueios || []).length ? h("small", { class: "nota p", texto: "Bloqueios: " + d.bloqueios.map(function (b) { return b.inicio + "–" + b.fim; }).join(", ") }) : null;
-      var el = h("div", { class: "dia-semana" + (trabalha ? "" : " folga") }, [
-        h("div", { class: "topo-dia" }, [
-          h("div", { class: "quando" }, [h("b", { texto: P.diaCurto(d.dia) + (d.dia === P.hoje() ? " · hoje" : "") }), h("small", { texto: publicado ? "No site" : a ? "Salvo, fora do site" : "Não publicado" })]),
-          h("label", { class: "chave" }, [chave, h("span", { texto: trabalha ? "Trabalho" : "Folga" })]),
-        ]),
-        horas,
-        bloq,
-      ]);
-      horas.hidden = !trabalha;
-      chave.addEventListener("change", function () {
-        el.classList.toggle("folga", !chave.checked);
-        horas.hidden = !chave.checked;
-        chave.nextSibling.textContent = chave.checked ? "Trabalho" : "Folga";
-      });
-      estado.push({ dia: d.dia, chave: chave, ini: ini, fim: fim, ai: ai, af: af });
-      return el;
-    }
-    function desenhar(sem) {
-      estado = [];
-      var lista = h("div", { class: "semana" }, sem.dias.map(linha));
-      var salvar = h("button", { type: "button", class: "botao principal g cheio" }, [P.icone("check"), "Publicar no site"]);
-      salvar.addEventListener("click", function () {
-        var dias = estado.map(function (s) {
-          if (!s.chave.checked) return { dia: s.dia, folga: true };
-          return { dia: s.dia, inicio: s.ini.value, fim: s.fim.value, almocoInicio: s.ai.value, almocoFim: s.af.value };
-        });
-        P.acao(salvar, opcoes.salvar(dias, true))
-          .then(function (r) { P.toast("Agenda publicada. Os clientes já veem os horários.", "ok"); if (r && r.dias) desenhar(r); else carregar(); })
-          .catch(erro);
-      });
-      var copiar = h("button", { type: "button", class: "botao p" }, "Repetir o 1º dia em todos");
-      copiar.addEventListener("click", function () {
-        var p0 = estado[0];
-        estado.slice(1).forEach(function (s) { if (s.chave.checked) { s.ini.value = p0.ini.value; s.fim.value = p0.fim.value; s.ai.value = p0.ai.value; s.af.value = p0.af.value; } });
-        P.toast("Horários copiados. Confira e publique.");
-      });
-      var nav = h("div", { class: "navdia" }, [
-        h("button", { type: "button", class: "icone", "aria-label": "Semana anterior", onclick: function () { if (de > P.hoje()) { de = P.somaDias(de, -7); if (de < P.hoje()) de = P.hoje(); carregar(); } } }, P.icone("seta_esq")),
-        h("span", { class: "rotulo", texto: P.dataBr(sem.dias[0].dia) + " a " + P.dataBr(sem.dias[sem.dias.length - 1].dia) }),
-        h("button", { type: "button", class: "icone", "aria-label": "Próxima semana", onclick: function () { de = P.somaDias(de, 7); carregar(); } }, P.icone("seta_dir")),
-      ]);
-      P.trocar(caixa, [nav, h("p", { class: "nota p", texto: "Marque os dias de trabalho e os horários. Só os dias publicados aparecem para os clientes no site. Pedidos já marcados continuam valendo." }), lista, h("div", { class: "linha" }, [copiar]), salvar]);
-    }
-    function carregar() {
-      P.trocar(caixa, h("div", { class: "esqueleto" }));
-      return opcoes.carregar(de).then(desenhar).catch(function (e) { P.trocar(caixa, h("p", { class: "aviso-faixa erro", texto: e.message })); });
-    }
-    carregar();
-    return { recarregar: carregar };
-  }
-
-  // ---------- horário padrão da semana ----------
-  // opcoes: { carregar() -> Promise({origem, dias:[{dow, trabalha, inicio, fim, almocoInicio, almocoFim}]}), salvar(dias) -> Promise({abertos, modo}) }
-  var NOMES_DIA = { 1: "Segunda", 2: "Terça", 3: "Quarta", 4: "Quinta", 5: "Sexta", 6: "Sábado", 0: "Domingo" };
-  function editorPadrao(caixa, opcoes) {
-    var estado = [];
-    function desenhar(p) {
-      estado = [];
-      var linhas = p.dias.map(function (d) {
-        var ini = h("input", { type: "time", value: d.inicio || "09:00", step: 900, "aria-label": "Início" });
-        var fim = h("input", { type: "time", value: d.fim || "18:00", step: 900, "aria-label": "Fim" });
-        var ai = h("input", { type: "time", value: d.almocoInicio || "", step: 900, "aria-label": "Início do almoço" });
-        var af = h("input", { type: "time", value: d.almocoFim || "", step: 900, "aria-label": "Fim do almoço" });
-        var chave = h("input", { type: "checkbox", checked: !!d.trabalha, "aria-label": "Trabalha neste dia: " + NOMES_DIA[d.dow] });
-        var horas = h("div", { class: "horas" }, [h("label", null, ["Início", ini]), h("label", null, ["Fim", fim]), h("label", null, ["Almoço de", ai]), h("label", null, ["até", af])]);
-        var rotulo = h("span", { texto: d.trabalha ? "Trabalho" : "Folga" });
-        var el = h("div", { class: "dia-semana" + (d.trabalha ? "" : " folga") }, [
-          h("div", { class: "topo-dia" }, [h("div", { class: "quando" }, [h("b", { texto: NOMES_DIA[d.dow] })]), h("label", { class: "chave" }, [chave, rotulo])]),
-          horas,
-        ]);
-        horas.hidden = !d.trabalha;
-        chave.addEventListener("change", function () { el.classList.toggle("folga", !chave.checked); horas.hidden = !chave.checked; rotulo.textContent = chave.checked ? "Trabalho" : "Folga"; });
-        estado.push({ dow: d.dow, chave: chave, ini: ini, fim: fim, ai: ai, af: af });
-        return el;
-      });
-      var aviso = p.origem === "padrao" ? "Este é o horário padrão salvo." : p.origem === "ultima" ? "Ainda não há horário padrão salvo. Os horários abaixo vieram da última semana publicada: confira e salve." : "Ainda não há horário padrão salvo. Ajuste os horários e salve.";
-      var salvar = h("button", { type: "button", class: "botao principal g cheio" }, [P.icone("check"), "Salvar horário padrão"]);
-      salvar.addEventListener("click", function () {
-        var dias = estado.map(function (s) {
-          return s.chave.checked ? { dow: s.dow, trabalha: true, inicio: s.ini.value, fim: s.fim.value, almocoInicio: s.ai.value, almocoFim: s.af.value } : { dow: s.dow, trabalha: false };
-        });
-        P.acao(salvar, opcoes.salvar(dias)).then(function (r) {
-          P.toast(r && r.abertos ? "Horário padrão salvo. " + r.abertos + " dia(s) novo(s) abriram no site." : "Horário padrão salvo.", "ok");
-          desenhar(r && r.dias ? r : p);
-        }).catch(erro);
-      });
-      P.trocar(caixa, [h("p", { class: "nota p", texto: aviso + " Dias já publicados, folgas e ajustes feitos à mão não mudam." }), h("div", { class: "semana" }, linhas), salvar]);
-    }
-    function carregar() {
-      P.trocar(caixa, h("div", { class: "esqueleto" }));
-      return opcoes.carregar().then(desenhar).catch(function (e) { P.trocar(caixa, h("p", { class: "aviso-faixa erro", texto: e.message })); });
-    }
-    carregar();
-    return { recarregar: carregar };
-  }
-
-  // De sexta a domingo: a segunda-feira que vem (para ver se a próxima semana já está publicada). Nos outros dias, null.
+  // De sexta a domingo: a segunda-feira que vem (a janela do horário abre nela, em "A semana"). Nos outros dias, null.
   function segundaDaProxima() {
     var dow = P.diaSemana(P.hoje());
     if (dow >= 1 && dow <= 4) return null;
@@ -991,7 +876,7 @@
               return h("div", { class: "membro" }, [P.icone("trava"), h("div", { class: "cresce" }, [h("div", { class: "nome", texto: P.diaCurto(x.dia) + " · " + x.b.inicio + " às " + x.b.fim }), x.b.motivo ? h("div", { class: "det", texto: x.b.motivo }) : null]), rem]);
             }))
           : h("p", { class: "nota", texto: "Nenhum horário bloqueado nos próximos 14 dias." });
-        var dia = h("input", { type: "date", value: P.hoje(), min: P.hoje() });
+        var dia = h("input", { type: "date", value: opcoes.dia && opcoes.dia >= P.hoje() ? opcoes.dia : P.hoje(), min: P.hoje() });
         var ini = h("input", { type: "time", value: "12:00", step: 900 });
         var fim = h("input", { type: "time", value: "13:00", step: 900 });
         var motivo = h("input", { maxlength: 80, placeholder: "Motivo (opcional)" });
@@ -1013,6 +898,313 @@
     return { recarregar: carregar };
   }
 
+  // ---------- janela "Horário de [nome]" (fase 42) ----------
+  // O horário da semana e até quando ele vale: sempre, o mês todo, a semana ou só um dia (imprevisto).
+  // opcoes: { nome, escopo: "sempre"|"mes"|"semana"|"dia", dia, ctx,
+  //   api: { padrao() -> {origem, dias, agendaSempre}, diaDe(dia) -> {agenda, padrao}, aplicar(corpo) -> resultado,
+  //          parar(), voltar(dia) },
+  //   bloqueios(dia): abre os Bloqueios já naquela data, aoMudar(): a tela de trás recarrega }
+  var NOMES_DIA = { 1: "Segunda", 2: "Terça", 3: "Quarta", 4: "Quinta", 5: "Sexta", 6: "Sábado", 0: "Domingo" };
+  var NOMES_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  var OPCOES_VALE = [
+    ["sempre", "Sempre", "A partir de hoje, sem data para acabar. O site fica aberto 30 dias à frente e se renova sozinho."],
+    ["mes", "O mês todo", "Vale do dia 1 (ou de hoje) até o último dia do mês que você escolher."],
+    ["semana", "A semana", "Vale de segunda a domingo da semana que você escolher."],
+    ["dia", "Só um dia", "Muda um dia só, por exemplo por um imprevisto. O horário dos outros dias não muda."],
+  ];
+  function somaMes(m, n) {
+    var a = m.split("-");
+    var t = Number(a[0]) * 12 + Number(a[1]) - 1 + n;
+    var mm = (t % 12) + 1;
+    return Math.floor(t / 12) + "-" + (mm < 10 ? "0" : "") + mm;
+  }
+  function segundaDe(iso) { return P.somaDias(iso, -((P.diaSemana(iso) + 6) % 7)); }
+
+  // Uma linha de horário: trabalha/folga, início, fim e almoço
+  function linhaHorario(titulo, d, rotuloFolga) {
+    var ini = h("input", { type: "time", step: 900, "aria-label": "Início" });
+    var fim = h("input", { type: "time", step: 900, "aria-label": "Fim" });
+    var ai = h("input", { type: "time", step: 900, "aria-label": "Início do almoço" });
+    var af = h("input", { type: "time", step: 900, "aria-label": "Fim do almoço" });
+    var chave = h("input", { type: "checkbox", "aria-label": "Trabalha neste dia: " + titulo });
+    var rotulo = h("span");
+    var nome = h("b", { texto: titulo });
+    var horas = h("div", { class: "horas" }, [h("label", null, ["Início", ini]), h("label", null, ["Fim", fim]), h("label", null, ["Almoço de", ai]), h("label", null, ["até", af])]);
+    var el = h("div", { class: "dia-semana" }, [h("div", { class: "topo-dia" }, [h("div", { class: "quando" }, [nome]), h("label", { class: "chave" }, [chave, rotulo])]), horas]);
+    function pintar() {
+      el.classList.toggle("folga", !chave.checked);
+      horas.hidden = !chave.checked;
+      rotulo.textContent = chave.checked ? "Trabalho" : (rotuloFolga || "Folga");
+    }
+    chave.addEventListener("change", pintar);
+    function por(x) {
+      chave.checked = !!x.trabalha;
+      ini.value = x.inicio || "09:00";
+      fim.value = x.fim || "18:00";
+      ai.value = x.almocoInicio || "";
+      af.value = x.almocoFim || "";
+      pintar();
+    }
+    por(d);
+    return {
+      el: el,
+      por: por,
+      titulo: function (t) { nome.textContent = t; },
+      ler: function () { return chave.checked ? { trabalha: true, inicio: ini.value, fim: fim.value, almocoInicio: ai.value, almocoFim: af.value } : { trabalha: false }; },
+    };
+  }
+
+  // Avise estes clientes: quem ficou fora do novo horário (WhatsApp pronto ou remarcar)
+  function avisarClientes(lista, ctx) {
+    var itens = lista.map(function (p) {
+      var zap = h("button", { type: "button", class: "botao p whats" }, "WhatsApp");
+      var rem = h("button", { type: "button", class: "botao p" }, "Remarcar");
+      zap.addEventListener("click", function () { P.abrirWhats(P.mensagem("imprevisto", p, ctx && ctx.barbearia), telefoneDe(p)); });
+      rem.addEventListener("click", function () { remarcar(p, ctx || {}); });
+      return h("div", { class: "membro cliente-aviso" }, [
+        h("div", { class: "cresce" }, [h("div", { class: "nome", texto: p.cliente }), h("div", { class: "det", texto: P.diaCurto(p.dia) + " às " + P.hm(p.horario) + " · " + p.servico })]),
+        h("div", { class: "linha" }, [zap, rem]),
+      ]);
+    });
+    return P.janela({
+      titulo: "Avise estes clientes",
+      conteudo: h("div", { class: "grade" }, [h("p", { class: "nota", texto: "Estes horários não cabem mais no novo horário. Mande um WhatsApp ou remarque cada um." }), h("div", { class: "lista" }, itens)]),
+      acoes: [{ texto: "Fechar", classe: "principal", valor: "ok" }],
+    });
+  }
+
+  // Confirmação curta antes de publicar. Resolve com { ok, trocar }.
+  function confirmarHorario(r) {
+    var corpo = [];
+    var periodo = P.dataBr(r.de) + (r.ate !== r.de ? " a " + P.dataBr(r.ate) : "");
+    if (r.abertos > 0) corpo.push(h("p", { texto: "Abre " + r.abertos + (r.abertos === 1 ? " dia" : " dias") + " no site, de " + P.dataBr(r.de) + " a " + P.dataBr(r.ate) + "." }));
+    else corpo.push(h("p", { texto: r.folgas ? "Nenhum dia abre no site (" + periodo + ": folga)." : "Nada muda no site." }));
+    if (r.mudam.length) {
+      corpo.push(h("p", { class: "nota", texto: "Mudam:" }));
+      var mostra = r.mudam.slice(0, 12).map(function (x) { return h("li", { texto: P.dataBr(x.dia) + " " + x.antes + " → " + x.depois }); });
+      if (r.mudam.length > 12) mostra.push(h("li", { texto: "e mais " + (r.mudam.length - 12) + " dia(s)" }));
+      corpo.push(h("ul", null, mostra));
+    }
+    var trocar = null;
+    if (r.mantidos.length) {
+      corpo.push(h("p", { class: "nota", texto: "Estes dias foram ajustados um a um e não mudam: " + r.mantidos.map(function (x) { return P.dataBr(x.dia) + " (" + x.resumo + ")"; }).join(", ") + "." }));
+      trocar = h("input", { type: "checkbox" });
+      corpo.push(h("label", { class: "check-linha" }, [trocar, "Trocar também esses dias"]));
+    }
+    if (r.foraDoHorario.length) {
+      corpo.push(h("p", { class: "nota", texto: "Ficam fora do novo horário:" }));
+      corpo.push(h("ul", null, r.foraDoHorario.map(function (p) { return h("li", { texto: P.diaCurto(p.dia).toLowerCase() + " " + p.horario + " " + P.primeiroNome(p.cliente) + " (" + p.servico + ")" }); })));
+      corpo.push(h("p", { class: "nota p", texto: "Depois de publicar, você pode avisar cada um." }));
+    }
+    return P.janela({
+      titulo: "Publicar no site?",
+      conteudo: h("div", { class: "grade" }, corpo),
+      acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Publicar", classe: "principal", valor: "ok" }],
+    }).then(function (x) { return { ok: x.valor === "ok", trocar: !!(trocar && trocar.checked) }; });
+  }
+
+  function janelaHorario(opcoes) {
+    var hoje = P.hoje();
+    var caixa = h("div", { class: "grade horario-janela" });
+    var seg0 = P.segundaDaProxima() || segundaDe(hoje);
+    var e = { escopo: opcoes.escopo || null, mes: hoje.slice(0, 7), seg: seg0, padrao: null, semana: null, linhaDia: null, dia: opcoes.dia || hoje };
+    var api = opcoes.api;
+    var botoes = {};
+    var secSemana, secDia, nav, rotuloNav, publicar, notaOrigem, notaDia, bVoltar, parar, descricao;
+
+    P.janela({ titulo: "Horário de " + opcoes.nome, conteudo: caixa, acoes: [{ texto: "Fechar", valor: "cancelar" }] }).then(function () { if (opcoes.aoMudar) opcoes.aoMudar(); });
+
+    function carregar() {
+      P.trocar(caixa, h("div", { class: "esqueleto" }));
+      api.padrao().then(function (p) {
+        e.padrao = p;
+        if (!e.escopo) e.escopo = p.agendaSempre ? "sempre" : "semana";
+        montar();
+      }).catch(function (x) { P.trocar(caixa, h("p", { class: "aviso-faixa erro", texto: x.message })); });
+    }
+
+    function textoOrigem() {
+      var o = e.padrao.origem;
+      return o === "padrao" ? "Este é o horário de sempre. Mude o que precisar e escolha até quando vale."
+        : o === "ultima" ? "Ainda não há horário salvo. Os horários abaixo vieram da última semana publicada: confira e publique."
+        : "Ainda não há horário salvo. Ajuste os horários e publique.";
+    }
+
+    function montar() {
+      // As 7 linhas da semana
+      var linhas = e.padrao.dias.map(function (d) { return { dow: d.dow, l: linhaHorario(NOMES_DIA[d.dow], d) }; });
+      e.semana = { ler: function () { return linhas.map(function (x) { return Object.assign({ dow: x.dow }, x.l.ler()); }); } };
+      notaOrigem = h("p", { class: "nota p", texto: textoOrigem() });
+      secSemana = h("div", { class: "grade" }, [notaOrigem, h("div", { class: "semana" }, linhas.map(function (x) { return x.l.el; }))]);
+
+      // Só um dia: uma linha só, com o que vale naquela data
+      var data = h("input", { type: "date", value: e.dia, min: hoje, max: P.somaDias(hoje, 90), "aria-label": "Dia" });
+      e.linhaDia = linhaHorario(P.diaCurto(e.dia), { trabalha: true }, "Folga neste dia");
+      notaDia = h("p", { class: "nota p" });
+      var bBloq = h("button", { type: "button", class: "botao mini" }, [P.icone("trava"), "Bloquear só um intervalo (ex.: médico das 14h às 16h)"]);
+      bBloq.addEventListener("click", function () { if (opcoes.bloqueios) opcoes.bloqueios(data.value || e.dia); });
+      bVoltar = h("button", { type: "button", class: "botao p" }, "Voltar ao horário de sempre");
+      bVoltar.hidden = true;
+      bVoltar.addEventListener("click", function () {
+        P.acao(bVoltar, api.voltar(data.value).then(function () {
+          P.toast("Pronto: " + P.diaCurto(data.value) + " voltou ao horário de sempre.", "ok");
+          if (opcoes.aoMudar) opcoes.aoMudar();
+          carregarDia();
+        })).catch(erro);
+      });
+      data.addEventListener("change", function () { if (data.value) { e.dia = data.value; carregarDia(); } });
+      function carregarDia() {
+        e.linhaDia.titulo(P.diaCurto(e.dia));
+        api.diaDe(e.dia).then(function (r) {
+          var a = r.agenda;
+          var pd = r.padrao || {};
+          if (a) e.linhaDia.por({ trabalha: !!a.confirmadaEm, inicio: a.inicio, fim: a.fim, almocoInicio: a.almocoInicio, almocoFim: a.almocoFim });
+          else e.linhaDia.por({ trabalha: pd.trabalha !== false, inicio: pd.inicio, fim: pd.fim, almocoInicio: pd.almocoInicio, almocoFim: pd.almocoFim });
+          notaDia.textContent = !a ? "Este dia ainda não está no site." : a.origem === "dia" ? "Este dia foi mudado só para ele." : a.confirmadaEm ? "Este dia está no site com o horário abaixo." : "Este dia está de folga (fora do site).";
+          bVoltar.hidden = !(a && a.origem === "dia" && e.padrao.origem === "padrao");
+        }).catch(erro);
+      }
+      e.carregarDia = carregarDia;
+      secDia = h("div", { class: "grade" }, [
+        h("label", { class: "campo" }, ["Qual dia", data]),
+        notaDia,
+        e.linhaDia.el,
+        h("div", { class: "linha" }, [bBloq]),
+        bVoltar,
+      ]);
+
+      // Vale para
+      var opcoesVale = OPCOES_VALE.map(function (x) {
+        var b = h("button", { type: "button", class: "opcao-vale", "aria-pressed": "false" }, [h("b", { texto: x[1] }), h("small", { texto: x[2] })]);
+        b.addEventListener("click", function () { e.escopo = x[0]; atualizar(); });
+        botoes[x[0]] = b;
+        return b;
+      });
+      rotuloNav = h("span", { class: "rotulo" });
+      nav = h("div", { class: "navdia" }, [
+        h("button", { type: "button", class: "icone", "aria-label": "Anterior", onclick: function () { navegar(-1); } }, P.icone("seta_esq")),
+        rotuloNav,
+        h("button", { type: "button", class: "icone", "aria-label": "Próximo", onclick: function () { navegar(1); } }, P.icone("seta_dir")),
+      ]);
+      descricao = h("p", { class: "nota p" });
+      publicar = h("button", { type: "button", class: "botao principal g cheio" }, [P.icone("check"), "Publicar no site"]);
+      publicar.addEventListener("click", aplicar);
+      parar = h("button", { type: "button", class: "botao mini" }, "Parar de abrir sozinho");
+      parar.addEventListener("click", function () {
+        P.confirmar("Parar de abrir sozinho?", "O site deixa de abrir novos dias sozinho. Os dias que já estão abertos continuam.", "Parar").then(function (ok) {
+          if (!ok) return;
+          P.acao(parar, api.parar().then(function () {
+            e.padrao.agendaSempre = false;
+            P.toast("Pronto: o site não abre mais dias sozinho. Os dias que já estão abertos continuam.", "ok");
+            if (opcoes.aoMudar) opcoes.aoMudar();
+            atualizar();
+          })).catch(erro);
+        });
+      });
+      P.trocar(caixa, [
+        h("div", { class: "grade" }, [secSemana, secDia]),
+        h("div", { class: "vale-para" }, [h("b", { texto: "Vale para" }), h("div", { class: "vale-opcoes" }, opcoesVale)]),
+        nav,
+        descricao,
+        publicar,
+        h("div", { class: "linha" }, [parar]),
+      ]);
+      atualizar();
+      if (e.escopo === "dia") carregarDia();
+    }
+
+    function navegar(n) {
+      if (e.escopo === "mes") {
+        var novo = somaMes(e.mes, n);
+        if (novo < hoje.slice(0, 7) || novo > somaMes(hoje.slice(0, 7), 2)) return;
+        e.mes = novo;
+      } else if (e.escopo === "semana") {
+        var s = P.somaDias(e.seg, 7 * n);
+        if (s < segundaDe(hoje) || s > P.somaDias(hoje, 90)) return;
+        e.seg = s;
+      }
+      atualizar();
+    }
+
+    function atualizar() {
+      var dia = e.escopo === "dia";
+      secSemana.hidden = dia;
+      secDia.hidden = !dia;
+      Object.keys(botoes).forEach(function (k) {
+        botoes[k].setAttribute("aria-pressed", k === e.escopo ? "true" : "false");
+        botoes[k].classList.toggle("ativa", k === e.escopo);
+      });
+      nav.hidden = e.escopo !== "mes" && e.escopo !== "semana";
+      if (e.escopo === "mes") rotuloNav.textContent = NOMES_MES[Number(e.mes.slice(5)) - 1] + " de " + e.mes.slice(0, 4);
+      if (e.escopo === "semana") rotuloNav.textContent = P.dataBr(e.seg) + " a " + P.dataBr(P.somaDias(e.seg, 6));
+      descricao.textContent = e.escopo === "sempre" ? "Vale a partir de hoje: o site abre os próximos 30 dias e renova todo dia. Dias mudados um a um não são trocados."
+        : e.escopo === "mes" ? "Vale só para o mês escolhido (dias que já passaram ficam de fora)."
+        : e.escopo === "semana" ? "Vale só para a semana escolhida (dias que já passaram ficam de fora)."
+        : "Vale só para o dia escolhido.";
+      parar.hidden = !e.padrao.agendaSempre;
+      if (e.escopo === "dia" && e.carregarDia) e.carregarDia();
+    }
+
+    function corpo(simular, trocar) {
+      var c = { escopo: e.escopo, simular: simular, trocarAjustes: !!trocar };
+      if (e.escopo === "dia") {
+        var l = e.linhaDia.ler();
+        c.dia = l.trabalha ? { dia: e.dia, inicio: l.inicio, fim: l.fim, almocoInicio: l.almocoInicio, almocoFim: l.almocoFim } : { dia: e.dia, folga: true };
+      } else {
+        c.dias = e.semana.ler();
+        c.de = e.escopo === "mes" ? e.mes + "-01" : e.seg;
+      }
+      return c;
+    }
+
+    function aplicar() {
+      P.acao(publicar, api.aplicar(corpo(true, false)).then(function (previa) {
+        return confirmarHorario(previa).then(function (c) {
+          if (!c.ok) return null;
+          return api.aplicar(corpo(false, c.trocar)).then(function (r) {
+            P.toast(r.abertos ? "Publicado: " + r.abertos + (r.abertos === 1 ? " dia" : " dias") + " no site." : "Pronto. O site foi atualizado.", "ok");
+            if (e.escopo === "sempre") e.padrao.agendaSempre = true;
+            if (opcoes.aoMudar) opcoes.aoMudar();
+            return api.padrao().then(function (p) {
+              e.padrao.origem = p.origem;
+              e.padrao.agendaSempre = p.agendaSempre;
+              notaOrigem.textContent = textoOrigem();
+              atualizar();
+              if (r.foraDoHorario && r.foraDoHorario.length) return avisarClientes(r.foraDoHorario, typeof opcoes.ctx === "function" ? opcoes.ctx() : opcoes.ctx);
+            });
+          });
+        });
+      })).catch(erro);
+    }
+
+    carregar();
+    return { recarregar: carregar };
+  }
+
+  // Aviso da tela Hoje (dono e barbeiro): quem não abre sozinho e está com a agenda do site acabando ou vazia.
+  // equipe: [{ id, nome, cobertura: { agendaSempre, publicadoAte, temPadrao } }]; abrir(e) abre a janela do horário.
+  // voce: true no painel do barbeiro (fala "você" em vez do nome).
+  P.avisosDeCobertura = function (equipe, abrir, voce) {
+    var limite = P.somaDias(P.hoje(), 2);
+    var avisos = [];
+    (equipe || []).forEach(function (e) {
+      var c = e.cobertura;
+      if (!c) return;
+      var nome = voce ? "Você" : P.primeiroNome(e.nome);
+      var texto = null;
+      if (c.agendaSempre) {
+        if (!c.temPadrao) texto = (voce ? "Sua agenda está sempre aberta, mas você ainda não tem horário salvo" : nome + " está com a agenda sempre aberta, mas ainda não tem horário salvo");
+      } else if (!c.publicadoAte) {
+        texto = nome + " não tem nenhum dia aberto no site";
+      } else if (c.publicadoAte <= limite) {
+        texto = (voce ? "Sua agenda" : "A agenda de " + nome) + " no site vai só até " + P.diaCurto(c.publicadoAte).toLowerCase();
+      }
+      if (!texto) return;
+      avisos.push(h("div", { class: "aviso-faixa alerta aviso-cobertura" }, [h("span", { texto: texto + "." }), h("button", { type: "button", class: "botao p principal", texto: "Abrir mais dias", onclick: function () { abrir(e); } })]));
+    });
+    return avisos;
+  };
+
   P.cartaoPedido = cartaoPedido;
   P.agendar = function (ctx, padrao) { return marcar(ctx, padrao, "agendar"); };
   P.encaixe = function (ctx, padrao) { return marcar(ctx, padrao, "encaixe"); };
@@ -1023,9 +1215,8 @@
   P.remarcar = remarcar;
   P.oferecerWhats = oferecerWhats;
   P.telefoneDe = telefoneDe;
-  P.editorSemana = editorSemana;
   P.editorBloqueios = editorBloqueios;
-  P.editorPadrao = editorPadrao;
+  P.janelaHorario = janelaHorario;
   P.segundaDaProxima = segundaDaProxima;
   P.vazio = function (emoji, texto) { return h("div", { class: "vazio" }, [h("span", { class: "emoji", "aria-hidden": "true", texto: emoji }), h("p", { texto: texto })]); };
 })();

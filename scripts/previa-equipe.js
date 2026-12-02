@@ -289,7 +289,10 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
       }
       if (metodo === "GET" && q.padrao === "1") return json(res, 200, D.padraoPrev(q.profissionalId));
       if (b.acao === "padrao-salvar") return json(res, 200, D.salvarPadraoPrev(b.profissionalId, b.dias, D.modoAgenda === "sempre" ? 26 : 0));
-      if (q.agenda === "1") return json(res, 200, { profissional: { id: q.profissionalId, nome: "Rafael", temLogin: false }, ...semana(q.de || hoje, q.dias) });
+      if (b.acao === "horario-aplicar") return json(res, 200, D.aplicarHorarioPrev(b.profissionalId, b));
+      if (b.acao === "horario-parar") return json(res, 200, D.pararPrev(b.profissionalId));
+      if (b.acao === "horario-voltar") return json(res, 200, D.voltarAoPadraoPrev(b.profissionalId, b.dia));
+      if (q.agenda === "1") return json(res, 200, { profissional: { id: q.profissionalId, nome: "Rafael", temLogin: false }, ...semana(q.de || hoje, q.dias, q.profissionalId) });
       if (b.acao === "agenda-semana-salvar") return json(res, 200, semana(b.dias[0].dia, b.dias.length));
       if (metodo === "GET") return json(res, 200, { profissionais: D.equipeGestao, convites: D.convites });
       if (b.acao === "convidar") {

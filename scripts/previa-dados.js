@@ -236,7 +236,7 @@ function painel(dia) {
     { id: "b1", nome: "Bruno", foto_url: null, temLogin: true, agenda: { publicada: true, inicio: "09:00", fim: "18:00", almocoInicio: "12:00", almocoFim: "13:00" }, atendimentos: ativos.filter((p) => p.profissional_id === "b1").length, ocupacao: 27, bloqueios: [{ id: "bl-dentista", tipo: "pontual", inicio: "16:00", fim: "16:30", motivo: "Dentista" }] },
     // Rafael sem login, com um bloqueio sem motivo (como os que vêm de uma migração do Booksy): o dono muda ou remove no quadro
     { id: "b2", nome: "Rafael", foto_url: null, temLogin: false, agenda: null, atendimentos: ativos.filter((p) => p.profissional_id === "b2").length, ocupacao: null, bloqueios: [{ id: "bl-almoco", tipo: "pontual", inicio: "12:40", fim: "14:30", motivo: "" }] },
-  ].filter((e) => !soDele || e.id === "b1");
+  ].filter((e) => !soDele || e.id === "b1").map((e) => ({ ...e, cobertura: coberturaPrev(e.id) }));
   const soma = (l) => l.reduce((t, p) => t + (Number(p.valor) || 0), 0);
   return {
     hoje, dia, pedidos: doDia,
@@ -255,14 +255,14 @@ function painel(dia) {
   };
 }
 
-function semana(de, n) {
+function semana(de, n, id) {
   const dias = [];
   for (let i = 0; i < (Number(n) || 7); i++) {
     const dia = somaDias(de, i);
     const dow = new Date(dia + "T12:00:00Z").getUTCDay();
     dias.push({
       dia,
-      agenda: i < 2 ? { inicio: "09:00", fim: "18:00", almocoInicio: "12:00", almocoFim: "13:00", confirmadaEm: new Date().toISOString() } : null,
+      agenda: agendaPrev(id || "b1", dia),
       padrao: { inicio: "09:00", fim: dow === 6 ? "14:00" : "19:00", almocoInicio: dow === 6 ? "" : "12:00", almocoFim: dow === 6 ? "" : "13:00", trabalha: dow !== 0 },
       bloqueios: i === 1 ? [{ id: "bl1", inicio: "15:00", fim: "16:00", motivo: "Dentista" }] : [],
     });
@@ -276,11 +276,86 @@ esperaPrev.push(
 );
 
 // Horário padrão da semana (fase 41): só Bruno começa com padrão salvo; o resto vem da "última semana publicada"
+// Horário com validade (fase 42): por barbeiro, "sempre aberta" e os dias gravados (com a origem de cada um).
+// Bruno começa com hoje e amanhã no site; Rafael, sem nenhum dia aberto.
+const horarioEst = { b1: { sempre: false, dias: new Map() }, b2: { sempre: false, dias: new Map() } };
+function agendaPrev(id, dia) {
+  const est = horarioEst[id] || (horarioEst[id] = { sempre: false, dias: new Map() });
+  const x = est.dias.get(dia);
+  if (x) return x.trabalha ? { inicio: x.inicio, fim: x.fim, almocoInicio: x.almocoInicio || "", almocoFim: x.almocoFim || "", confirmadaEm: new Date().toISOString(), origem: x.origem } : { inicio: "09:00", fim: "18:00", almocoInicio: "", almocoFim: "", confirmadaEm: null, origem: x.origem };
+  if (id === "b1" && (dia === hoje || dia === somaDias(hoje, 1))) return { inicio: "09:00", fim: "18:00", almocoInicio: "12:00", almocoFim: "13:00", confirmadaEm: new Date().toISOString(), origem: null };
+  return null;
+}
+function publicadoAtePrev(id) {
+  let m = id === "b1" ? somaDias(hoje, 1) : null;
+  for (const [dia, x] of horarioEst[id].dias) if (x.trabalha && dia >= hoje && (!m || dia > m)) m = dia;
+  return m;
+}
+function coberturaPrev(id) { return { agendaSempre: horarioEst[id].sempre, publicadoAte: publicadoAtePrev(id), temPadrao: padroesPrev.has(id) }; }
+const resumoPrev = (x) => (x && x.trabalha ? x.inicio + "–" + x.fim : "folga");
+const assinaturaPrev = (x) => (x && x.trabalha ? [x.inicio, x.fim, x.almocoInicio || "", x.almocoFim || ""].join("|") : "folga");
+function aplicarHorarioPrev(id, c) {
+  const est = horarioEst[id] || (horarioEst[id] = { sempre: false, dias: new Map() });
+  const dow = (dia) => new Date(dia + "T12:00:00Z").getUTCDay();
+  let ini, fim, porDia;
+  if (c.escopo === "dia") {
+    const x = c.dia;
+    ini = fim = x.dia;
+    const n = x.folga ? { trabalha: false } : { trabalha: true, inicio: x.inicio, fim: x.fim, almocoInicio: x.almocoInicio || "", almocoFim: x.almocoFim || "" };
+    porDia = () => n;
+  } else {
+    const por = new Map(c.dias.map((x) => [x.dow, x]));
+    porDia = (dia) => { const x = por.get(dow(dia)); return x && x.trabalha ? { trabalha: true, inicio: x.inicio, fim: x.fim, almocoInicio: x.almocoInicio || "", almocoFim: x.almocoFim || "" } : { trabalha: false }; };
+    if (c.escopo === "sempre") { ini = hoje; fim = somaDias(hoje, 29); }
+    else if (c.escopo === "semana") { ini = somaDias(c.de, -((dow(c.de) + 6) % 7)); fim = somaDias(ini, 6); }
+    else {
+      const m = c.de.slice(0, 7);
+      const [y, mm] = m.split("-").map(Number);
+      ini = m + "-01";
+      fim = somaDias(mm === 12 ? (y + 1) + "-01-01" : y + "-" + String(mm + 1).padStart(2, "0") + "-01", -1);
+    }
+    if (ini < hoje) ini = hoje;
+  }
+  const atual = (dia) => { const a = agendaPrev(id, dia); return a ? { trabalha: !!a.confirmadaEm, inicio: a.inicio, fim: a.fim, almocoInicio: a.almocoInicio, almocoFim: a.almocoFim, origem: a.origem } : null; };
+  const mudam = [], mantidos = [], gravar = [], fora = [];
+  let abertos = 0, folgas = 0;
+  for (let dia = ini; dia <= fim; dia = somaDias(dia, 1)) {
+    const n = porDia(dia);
+    const ex = atual(dia);
+    if (ex && ex.origem === "dia" && !c.trocarAjustes && c.escopo !== "dia") { mantidos.push({ dia, resumo: resumoPrev(ex) }); continue; }
+    if (n.trabalha) abertos++; else folgas++;
+    if (!ex && !n.trabalha && c.escopo !== "dia") continue;
+    let muda = !ex && c.escopo === "dia";
+    if (ex && assinaturaPrev(ex) !== assinaturaPrev(n)) { mudam.push({ dia, antes: resumoPrev(ex), depois: resumoPrev(n) }); muda = true; }
+    if (muda) {
+      pedidos.filter((p) => p.profissional_id === id && p.dia === dia && ["pendente", "confirmado", "avulso"].includes(p.status)).forEach((p) => {
+        const a = Number(p.horario.slice(0, 2)) * 60 + Number(p.horario.slice(3, 5));
+        const z = a + (p.duracao_min || 30);
+        const m = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+        if (!n.trabalha || a < m(n.inicio) || z > m(n.fim) || (n.almocoInicio && a < m(n.almocoFim) && m(n.almocoInicio) < z)) fora.push(p);
+      });
+    }
+    gravar.push([dia, { ...n, origem: c.escopo }]);
+  }
+  if (!c.simular) {
+    if (c.escopo === "sempre") { salvarPadraoPrev(id, c.dias.map((x) => ({ ...x })), 0); est.sempre = true; }
+    gravar.forEach(([dia, x]) => est.dias.set(dia, x));
+  }
+  return { escopo: c.escopo, simulado: !!c.simular, de: ini, ate: fim, abertos, folgas, mudam, mantidos, foraDoHorario: fora };
+}
+function voltarAoPadraoPrev(id, dia) {
+  const p = padraoPrev(id).dias.find((x) => x.dow === new Date(dia + "T12:00:00Z").getUTCDay());
+  horarioEst[id].dias.set(dia, { ...p, origem: "sempre" });
+  return { ok: true, dia, resumo: resumoPrev(p) };
+}
+function pararPrev(id) { horarioEst[id].sempre = false; return { ok: true, agendaSempre: false }; }
+
 const padroesPrev = new Map([["b1", [1, 2, 3, 4, 5, 6, 0].map((dow) => ({ dow, trabalha: dow !== 0, inicio: "09:00", fim: "19:00", almocoInicio: dow === 6 ? "" : "12:00", almocoFim: dow === 6 ? "" : "13:00" }))]]);
 function padraoPrev(id) {
   const salvo = padroesPrev.get(id);
-  if (salvo) return { origem: "padrao", dias: salvo };
-  return { origem: "ultima", dias: [1, 2, 3, 4, 5, 6, 0].map((dow) => ({ dow, trabalha: dow !== 0, inicio: "10:00", fim: "19:00", almocoInicio: "13:00", almocoFim: "14:00" })) };
+  const agendaSempre = !!(horarioEst[id] && horarioEst[id].sempre);
+  if (salvo) return { origem: "padrao", dias: salvo, agendaSempre };
+  return { origem: "ultima", agendaSempre, dias: [1, 2, 3, 4, 5, 6, 0].map((dow) => ({ dow, trabalha: dow !== 0, inicio: "10:00", fim: "19:00", almocoInicio: "13:00", almocoFim: "14:00" })) };
 }
 function salvarPadraoPrev(id, dias, abertos) {
   padroesPrev.set(id, dias.map((d) => ({ dow: d.dow, trabalha: !!d.trabalha, inicio: d.inicio || "09:00", fim: d.fim || "18:00", almocoInicio: d.almocoInicio || "", almocoFim: d.almocoFim || "" })));
@@ -289,7 +364,12 @@ function salvarPadraoPrev(id, dias, abertos) {
   return { ...padraoPrev(id), modo: module.exports.modoAgenda, abertos };
 }
 
-module.exports = { modoAgenda: "semana", padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, formPrev, produtosPrev, vendasPrev, protesePrev, leads, painel, semana };
+// Bruno e Rafael mostram o selo e o aviso de cobertura de acordo com o estado acima
+equipeGestao.forEach((p) => {
+  if (horarioEst[p.id]) Object.defineProperties(p, { agendaSempre: { get: () => horarioEst[p.id].sempre, enumerable: true }, publicadoAte: { get: () => publicadoAtePrev(p.id), enumerable: true }, temPadrao: { get: () => padroesPrev.has(p.id), set: () => {}, enumerable: true } });
+});
+
+module.exports = { modoAgenda: "semana", aplicarHorarioPrev, voltarAoPadraoPrev, pararPrev, coberturaPrev, padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, formPrev, produtosPrev, vendasPrev, protesePrev, leads, painel, semana };
 Object.defineProperty(module.exports, "papel", { get: () => papel, set: (v) => { papel = v; }, enumerable: true });
 Object.defineProperty(module.exports, "googleAtivo", { get: () => googleAtivo, set: (v) => { googleAtivo = v; }, enumerable: true });
 Object.defineProperty(module.exports, "seq", { get: () => seq, set: (v) => { seq = v; }, enumerable: true });

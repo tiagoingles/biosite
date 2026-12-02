@@ -285,6 +285,7 @@
     if (tipo === "recusado") return "Olá, " + nome + ". Infelizmente não conseguimos atender no horário pedido (" + quando + "). Quer escolher outro horário?";
     if (tipo === "remarcado" && extra && extra.link) return "Olá, " + nome + "! Precisamos mudar o seu horário na " + casa + ".\nAgora: " + quando + " (" + p.servico + com + ")" + (extra.era ? "\nAntes: " + extra.era : "") + "\n\nVocê pode no novo horário? Toque no link para aceitar ou recusar:\n" + extra.link + cod;
     if (tipo === "remarcado") return "Olá, " + nome + "! Seu horário na " + casa + " foi remarcado para " + quando + " (" + p.servico + com + ")." + cod;
+    if (tipo === "imprevisto") return "Oi, " + nome + "! Tivemos um imprevisto e não vamos conseguir te atender " + quando + ". Podemos remarcar? Me diga o melhor horário.";
     if (tipo === "cancelado") return "Olá, " + nome + ". Seu horário na " + casa + " (" + quando + ") foi cancelado. Se quiser, escolha outro horário.";
     return "Olá, " + nome + "! Lembrete do seu horário na " + casa + ": " + p.servico + com + ", " + quando + "." + cod;
   };

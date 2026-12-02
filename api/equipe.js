@@ -9,6 +9,8 @@
 //   "foto-link" / "foto-salvar" / "foto-remover"  foto do barbeiro;
 //   "agenda-semana-salvar" { profissionalId, dias, confirmar }  publica dias da agenda de um barbeiro;
 //   "padrao-salvar" { profissionalId, dias }  horário padrão da semana do barbeiro (GET ?padrao=1&profissionalId= lê);
+//   "horario-aplicar" { profissionalId, escopo: sempre|mes|semana|dia, dias, de, dia, trocarAjustes, simular }  horário com validade;
+//   "horario-parar" { profissionalId } (para de abrir sozinho) / "horario-voltar" { profissionalId, dia } (dia volta ao padrão);
 //   "bloqueio-criar" / "bloqueio-remover" / "bloqueio-editar" { profissionalId, id, inicio, fim, motivo }.
 // ?area=financeiro, ?area=assinatura, ?area=clube, ?area=clientes, ?area=produtos e ?area=protese usam esta mesma função (limite de funções da Vercel no plano gratuito).
 const crypto = require("crypto");
@@ -16,7 +18,7 @@ const { rest, todas, linkDeEnvio, cfg } = require("../lib/supabase");
 const { usuarioDaRequisicao, perfilDoContexto, ehAdmin } = require("../lib/conta");
 const { texto } = require("../lib/agenda");
 const { dataValida, hojeBr, somaDias } = require("../lib/horarios");
-const { lerPadrao, salvarPadraoDoBarbeiro, agendaDaSemana, salvarSemana, criarBloqueio, removerBloqueio, editarBloqueio } = require("../lib/agenda-dia");
+const { lerPadrao, salvarPadraoDoBarbeiro, aplicarHorario, pararDeAbrir, voltarAoPadrao, coberturaDe, agendaDaSemana, salvarSemana, criarBloqueio, removerBloqueio, editarBloqueio } = require("../lib/agenda-dia");
 const { falha, corpoDe, UUID } = require("../lib/seguranca");
 const { linkNovaSenha } = require("../lib/publicar");
 const financeiro = require("../lib/financeiro");
@@ -84,7 +86,7 @@ module.exports = async (req, res) => {
         // Atendimentos realizados por barbeiro e por serviço: total e últimos 30 dias
         todas(`pedidos?barbearia_id=eq.${perfil.barbearia_id}&status=eq.realizado&select=profissional_id,servico,dia&order=id`),
       ]);
-      const comPadrao = new Set((await rest(`disponibilidade?profissional_id=in.(${profissionais.map((p) => p.id).join(",") || "00000000-0000-0000-0000-000000000000"})&select=profissional_id`)).map((x) => x.profissional_id));
+      const cobertura = await coberturaDe(profissionais.map((p) => p.id), hoje);
       const porProf = {};
       for (const f of feitos) {
         if (!f.profissional_id || f.dia > hoje) continue;
@@ -98,7 +100,9 @@ module.exports = async (req, res) => {
           const r = porProf[p.id] || { total: 0, ultimos30: 0, servicos: {} };
           return {
             ...p,
-            temPadrao: comPadrao.has(p.id),
+            temPadrao: cobertura[p.id].temPadrao,
+            agendaSempre: cobertura[p.id].agendaSempre,
+            publicadoAte: cobertura[p.id].publicadoAte,
             atendimentos: {
               total: r.total,
               ultimos30: r.ultimos30,
@@ -163,6 +167,15 @@ module.exports = async (req, res) => {
       const prof = await profissionalDaBarbearia(b.profissionalId, perfil.barbearia_id);
       if (!prof) return res.status(404).json({ message: "Profissional não encontrado." });
       return res.status(200).json(await salvarPadraoDoBarbeiro(prof.id, perfil.barbearia_id, b.dias));
+    }
+
+    // Horário com validade (fase 42): sempre, o mês, a semana ou só um dia. simular: true só mostra o que mudaria.
+    if (b.acao === "horario-aplicar" || b.acao === "horario-parar" || b.acao === "horario-voltar") {
+      const prof = await profissionalDaBarbearia(b.profissionalId, perfil.barbearia_id);
+      if (!prof) return res.status(404).json({ message: "Profissional não encontrado." });
+      if (b.acao === "horario-parar") return res.status(200).json(await pararDeAbrir(prof.id));
+      if (b.acao === "horario-voltar") return res.status(200).json(await voltarAoPadrao(prof.id, b.dia));
+      return res.status(200).json(await aplicarHorario(prof.id, b));
     }
 
     // Agenda de um barbeiro, publicada pelo dono (necessário para quem não tem login)

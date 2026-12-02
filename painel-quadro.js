@@ -124,7 +124,17 @@
       var atrasar = temProximos ? h("button", { type: "button", class: "q-atrasar", title: "Atrasar os próximos", "aria-label": "Atrasar os próximos horários de " + c.nome }, [P.icone("relogio"), h("span", { class: "q-rotulo", texto: "Atrasar" })]) : null;
       if (atrasar) atrasar.onclick = function () { atrasarProximos(c, dia, ctx); };
       var semAgenda = !c.agenda || !c.agenda.publicada;
-      return h("div", { class: "q-nome" }, [P.avatar(c, "p"), h("span", { class: "q-quem" }, [h("b", { texto: c.nome }), semAgenda ? h("small", { texto: "agenda não publicada" }) : null]), atrasar]);
+      var quem = h("span", { class: "q-quem" }, [h("b", { texto: c.nome }), semAgenda ? h("small", { texto: "agenda não publicada" }) : null]);
+      // Dono: tocar no nome abre o horário do barbeiro naquele dia (imprevisto)
+      if (ctx.horarioDoDia && editavel) {
+        quem.setAttribute("role", "button");
+        quem.tabIndex = 0;
+        quem.style.cursor = "pointer";
+        quem.title = "Mudar o horário de " + c.nome + " neste dia";
+        quem.addEventListener("click", function () { ctx.horarioDoDia(c, dia); });
+        quem.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.horarioDoDia(c, dia); } });
+      }
+      return h("div", { class: "q-nome" }, [P.avatar(c, "p"), quem, atrasar]);
     })));
 
     var horas = h("div", { class: "q-horas", style: "height:" + altura + "px" });

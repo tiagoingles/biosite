@@ -143,3 +143,15 @@ test("vercel.json deixa o próprio site pedir a câmera (sem isso o navegador ne
   assert.match(pol, /camera=\(self\)/);
   assert.match(pol, /microphone=\(\)/, "microfone continua bloqueado");
 });
+
+test("rastreio do rosto roda com arquivos do próprio site (a política de segurança não aceita scripts de fora)", () => {
+  const fs3 = require("fs");
+  const txt = lerArq("simulador.js");
+  assert.ok(!/https?:\/\//.test(txt.replace(/\/\/.*$/gm, "")), "simulador.js não chama endereço de fora");
+  for (const a of ["vision_bundle.mjs", "face_landmarker.task", "wasm/vision_wasm_internal.js", "wasm/vision_wasm_internal.wasm"]) {
+    assert.ok(fs3.existsSync(path2.join(__dirname, "..", "mediapipe", a)), "falta mediapipe/" + a);
+  }
+  const csp = JSON.parse(lerArq("vercel.json")).headers.flatMap((h) => h.headers).find((h) => h.key === "Content-Security-Policy" && /script-src/.test(h.value)).value;
+  assert.match(csp, /script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';/);
+  assert.ok(!/jsdelivr|googleapis\.com\/mediapipe/.test(csp), "sem terceiros na política");
+});

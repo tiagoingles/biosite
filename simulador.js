@@ -6,8 +6,10 @@
   "use strict";
 
   const VERSAO_MEDIAPIPE = "1.2.3";
-  const BASE_MEDIAPIPE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + VERSAO_MEDIAPIPE;
-  const MODELO_ROSTO = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+  // Os arquivos do rastreio ficam no próprio site (pasta mediapipe/, pacote @mediapipe/tasks-vision na versão acima, licença Apache 2.0):
+  // a política de segurança do site não permite scripts de outros endereços e, assim, nenhum dado vai para terceiros.
+  const BASE_MEDIAPIPE = "/mediapipe";
+  const MODELO_ROSTO = BASE_MEDIAPIPE + "/face_landmarker.task";
   const AVISO = "Simulação ilustrativa em 2D. O resultado real pode variar.";
 
   // Pontos da malha do rosto do MediaPipe Face Landmarker (478 pontos).

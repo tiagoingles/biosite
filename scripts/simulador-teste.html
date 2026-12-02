@@ -37,8 +37,8 @@
 <script type="module">
 // Versão fixa conferida em 01/12/2026 (a opção outputFacialTransformationMatrixes e detectForVideo existem nela).
 const VERSAO = "1.2.3";
-const BASE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + VERSAO;
-const MODELO_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+const BASE = "/mediapipe"; // arquivos do próprio site (versão " + VERSAO + ")
+const MODELO_URL = BASE + "/face_landmarker.task";
 const info = document.getElementById("info");
 const tela = document.getElementById("tela");
 const ctx = tela.getContext("2d");

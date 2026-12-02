@@ -29,6 +29,8 @@ const testFiles = [
 const nodeFiles = ["api/**/*.js", "lib/**/*.js", "scripts/**/*.js", "tests/**/*.js"];
 
 export default defineConfig([
+  // Biblioteca de terceiros (MediaPipe, já compilada): não é código nosso.
+  { ignores: ["mediapipe/**"] },
   js.configs.recommended,
   {
     files: nodeFiles,

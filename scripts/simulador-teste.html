@@ -20,6 +20,7 @@
 <h3>Teste do simulador (só para desenvolvimento)</h3>
 <div>
   <button id="btnCamera">Abrir câmera</button>
+  <button id="btnCompleto">Abrir o simulador completo</button>
   <input type="file" id="arquivo" accept="image/*">
 </div>
 <div class="palco" id="palco">
@@ -98,6 +99,7 @@ async function iniciar() {
   info.textContent = "Rastreio pronto em " + ((performance.now() - t) / 1000).toFixed(1) + " s (biblioteca + modelo).";
 }
 
+document.getElementById("btnCompleto").onclick = () => window.Simulador.abrir({ aoEscolher: (c) => { info.textContent = "Modelo escolhido: " + c; } });
 document.getElementById("btnCamera").onclick = async () => {
   try {
     const fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });

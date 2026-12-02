@@ -59,3 +59,45 @@ test("sem rosto, sem ponto ou sem tamanho: devolve null", () => {
   colado[S.PONTOS.direita] = colado[S.PONTOS.esquerda];
   assert.equal(S.calcularEncaixe(colado, 1000, 1000, MODELO), null);
 });
+
+test("modelos: 4 códigos únicos, cada um com imagem existente e valores de encaixe válidos", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const codigos = S.MODELOS.map((m) => m.codigo);
+  assert.deepEqual(codigos, ["natural", "volume", "entradas", "topo"]);
+  assert.equal(new Set(codigos).size, codigos.length);
+  for (const m of S.MODELOS) {
+    assert.match(m.codigo, /^[a-z]+$/);
+    assert.ok(fs.existsSync(path.join(__dirname, "..", m.arquivo)), "falta a imagem " + m.arquivo);
+    assert.ok(m.proporcao > 0 && m.escala > 0 && m.ancoraY > 0 && m.ancoraY < 1);
+  }
+  assert.equal(S.modeloPorCodigo("volume").nome, "Volume");
+  assert.equal(S.modeloPorCodigo("inexistente"), null);
+});
+
+test("navegador de aplicativo (Instagram, WhatsApp...) é reconhecido; Chrome e Safari não", () => {
+  assert.equal(S.navegadorDeApp("Mozilla/5.0 (iPhone) AppleWebKit Instagram 300.0"), true);
+  assert.equal(S.navegadorDeApp("Mozilla/5.0 (Linux; Android 14) [FBAN/FB4A;FBAV/450.0]"), true);
+  assert.equal(S.navegadorDeApp("Mozilla/5.0 (Linux; Android 14) WhatsApp/2.24"), true);
+  assert.equal(S.navegadorDeApp("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1"), false);
+  assert.equal(S.navegadorDeApp("Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile Safari/537.36"), false);
+  assert.equal(S.navegadorDeApp(""), false);
+});
+
+test("mensagens de erro em português simples e o aviso de realismo", () => {
+  assert.match(S.mensagemErro("sem-camera-api", true), /Chrome ou no Safari/);
+  assert.match(S.mensagemErro("sem-camera-api", false), /galeria/);
+  assert.match(S.mensagemErro("NotAllowedError"), /bloqueada/);
+  assert.match(S.mensagemErro("NotFoundError"), /Não encontrei uma câmera/);
+  assert.match(S.mensagemErro("rastreio"), /internet/);
+  assert.match(S.mensagemErro("qualquer"), /Tente de novo/);
+  assert.match(S.AVISO, /ilustrativa em 2D/);
+});
+
+test("o arquivo do simulador não usa chave de IA e só baixa a biblioteca ao abrir", () => {
+  const fs = require("fs");
+  const txt = fs.readFileSync(require("path").join(__dirname, "..", "simulador.js"), "utf8");
+  assert.ok(!/SIMULADOR_CHAVE/.test(txt));
+  assert.ok(/import\(BASE_MEDIAPIPE/.test(txt), "a biblioteca é carregada sob demanda");
+  assert.ok(/VERSAO_MEDIAPIPE = "\d+\.\d+\.\d+"/.test(txt), "versão fixa");
+});

@@ -925,6 +925,58 @@
     return { recarregar: carregar };
   }
 
+  // ---------- horário padrão da semana ----------
+  // opcoes: { carregar() -> Promise({origem, dias:[{dow, trabalha, inicio, fim, almocoInicio, almocoFim}]}), salvar(dias) -> Promise({abertos, modo}) }
+  var NOMES_DIA = { 1: "Segunda", 2: "Terça", 3: "Quarta", 4: "Quinta", 5: "Sexta", 6: "Sábado", 0: "Domingo" };
+  function editorPadrao(caixa, opcoes) {
+    var estado = [];
+    function desenhar(p) {
+      estado = [];
+      var linhas = p.dias.map(function (d) {
+        var ini = h("input", { type: "time", value: d.inicio || "09:00", step: 900, "aria-label": "Início" });
+        var fim = h("input", { type: "time", value: d.fim || "18:00", step: 900, "aria-label": "Fim" });
+        var ai = h("input", { type: "time", value: d.almocoInicio || "", step: 900, "aria-label": "Início do almoço" });
+        var af = h("input", { type: "time", value: d.almocoFim || "", step: 900, "aria-label": "Fim do almoço" });
+        var chave = h("input", { type: "checkbox", checked: !!d.trabalha, "aria-label": "Trabalha neste dia: " + NOMES_DIA[d.dow] });
+        var horas = h("div", { class: "horas" }, [h("label", null, ["Início", ini]), h("label", null, ["Fim", fim]), h("label", null, ["Almoço de", ai]), h("label", null, ["até", af])]);
+        var rotulo = h("span", { texto: d.trabalha ? "Trabalho" : "Folga" });
+        var el = h("div", { class: "dia-semana" + (d.trabalha ? "" : " folga") }, [
+          h("div", { class: "topo-dia" }, [h("div", { class: "quando" }, [h("b", { texto: NOMES_DIA[d.dow] })]), h("label", { class: "chave" }, [chave, rotulo])]),
+          horas,
+        ]);
+        horas.hidden = !d.trabalha;
+        chave.addEventListener("change", function () { el.classList.toggle("folga", !chave.checked); horas.hidden = !chave.checked; rotulo.textContent = chave.checked ? "Trabalho" : "Folga"; });
+        estado.push({ dow: d.dow, chave: chave, ini: ini, fim: fim, ai: ai, af: af });
+        return el;
+      });
+      var aviso = p.origem === "padrao" ? "Este é o horário padrão salvo." : p.origem === "ultima" ? "Ainda não há horário padrão salvo. Os horários abaixo vieram da última semana publicada: confira e salve." : "Ainda não há horário padrão salvo. Ajuste os horários e salve.";
+      var salvar = h("button", { type: "button", class: "botao principal g cheio" }, [P.icone("check"), "Salvar horário padrão"]);
+      salvar.addEventListener("click", function () {
+        var dias = estado.map(function (s) {
+          return s.chave.checked ? { dow: s.dow, trabalha: true, inicio: s.ini.value, fim: s.fim.value, almocoInicio: s.ai.value, almocoFim: s.af.value } : { dow: s.dow, trabalha: false };
+        });
+        P.acao(salvar, opcoes.salvar(dias)).then(function (r) {
+          P.toast(r && r.abertos ? "Horário padrão salvo. " + r.abertos + " dia(s) novo(s) abriram no site." : "Horário padrão salvo.", "ok");
+          desenhar(r && r.dias ? r : p);
+        }).catch(erro);
+      });
+      P.trocar(caixa, [h("p", { class: "nota p", texto: aviso + " Dias já publicados, folgas e ajustes feitos à mão não mudam." }), h("div", { class: "semana" }, linhas), salvar]);
+    }
+    function carregar() {
+      P.trocar(caixa, h("div", { class: "esqueleto" }));
+      return opcoes.carregar().then(desenhar).catch(function (e) { P.trocar(caixa, h("p", { class: "aviso-faixa erro", texto: e.message })); });
+    }
+    carregar();
+    return { recarregar: carregar };
+  }
+
+  // De sexta a domingo: a segunda-feira que vem (para ver se a próxima semana já está publicada). Nos outros dias, null.
+  function segundaDaProxima() {
+    var dow = P.diaSemana(P.hoje());
+    if (dow >= 1 && dow <= 4) return null;
+    return P.somaDias(P.hoje(), dow === 0 ? 1 : 8 - dow);
+  }
+
   // ---------- bloqueios pontuais ----------
   // opcoes: { carregar() -> Promise({dias:[{dia, bloqueios:[]}]}), criar(corpo), remover(id) }
   function editorBloqueios(caixa, opcoes) {
@@ -973,5 +1025,7 @@
   P.telefoneDe = telefoneDe;
   P.editorSemana = editorSemana;
   P.editorBloqueios = editorBloqueios;
+  P.editorPadrao = editorPadrao;
+  P.segundaDaProxima = segundaDaProxima;
   P.vazio = function (emoji, texto) { return h("div", { class: "vazio" }, [h("span", { class: "emoji", "aria-hidden": "true", texto: emoji }), h("p", { texto: texto })]); };
 })();

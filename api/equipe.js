@@ -8,6 +8,7 @@
 //   "link-senha" { profissionalId }      link para o barbeiro criar uma senha nova (vai pelo WhatsApp);
 //   "foto-link" / "foto-salvar" / "foto-remover"  foto do barbeiro;
 //   "agenda-semana-salvar" { profissionalId, dias, confirmar }  publica dias da agenda de um barbeiro;
+//   "padrao-salvar" { profissionalId, dias }  horário padrão da semana do barbeiro (GET ?padrao=1&profissionalId= lê);
 //   "bloqueio-criar" / "bloqueio-remover" / "bloqueio-editar" { profissionalId, id, inicio, fim, motivo }.
 // ?area=financeiro, ?area=assinatura, ?area=clube, ?area=clientes, ?area=produtos e ?area=protese usam esta mesma função (limite de funções da Vercel no plano gratuito).
 const crypto = require("crypto");
@@ -15,7 +16,7 @@ const { rest, todas, linkDeEnvio, cfg } = require("../lib/supabase");
 const { usuarioDaRequisicao, perfilDoContexto, ehAdmin } = require("../lib/conta");
 const { texto } = require("../lib/agenda");
 const { dataValida, hojeBr, somaDias } = require("../lib/horarios");
-const { agendaDaSemana, salvarSemana, criarBloqueio, removerBloqueio, editarBloqueio } = require("../lib/agenda-dia");
+const { lerPadrao, salvarPadraoDoBarbeiro, agendaDaSemana, salvarSemana, criarBloqueio, removerBloqueio, editarBloqueio } = require("../lib/agenda-dia");
 const { falha, corpoDe, UUID } = require("../lib/seguranca");
 const { linkNovaSenha } = require("../lib/publicar");
 const financeiro = require("../lib/financeiro");
@@ -68,6 +69,12 @@ module.exports = async (req, res) => {
       return res.status(200).json({ profissional: { id: prof.id, nome: prof.nome, temLogin: !!prof.perfil_user_id }, ...(await agendaDaSemana(prof.id, de, q.dias)) });
     }
 
+    if (req.method === "GET" && q.padrao === "1") {
+      const prof = await profissionalDaBarbearia(q.profissionalId, perfil.barbearia_id);
+      if (!prof) return res.status(404).json({ message: "Profissional não encontrado." });
+      return res.status(200).json(await lerPadrao(prof.id));
+    }
+
     if (req.method === "GET") {
       const hoje = hojeBr();
       const desde30 = somaDias(hoje, -29);
@@ -77,6 +84,7 @@ module.exports = async (req, res) => {
         // Atendimentos realizados por barbeiro e por serviço: total e últimos 30 dias
         todas(`pedidos?barbearia_id=eq.${perfil.barbearia_id}&status=eq.realizado&select=profissional_id,servico,dia&order=id`),
       ]);
+      const comPadrao = new Set((await rest(`disponibilidade?profissional_id=in.(${profissionais.map((p) => p.id).join(",") || "00000000-0000-0000-0000-000000000000"})&select=profissional_id`)).map((x) => x.profissional_id));
       const porProf = {};
       for (const f of feitos) {
         if (!f.profissional_id || f.dia > hoje) continue;
@@ -90,6 +98,7 @@ module.exports = async (req, res) => {
           const r = porProf[p.id] || { total: 0, ultimos30: 0, servicos: {} };
           return {
             ...p,
+            temPadrao: comPadrao.has(p.id),
             atendimentos: {
               total: r.total,
               ultimos30: r.ultimos30,
@@ -147,6 +156,13 @@ module.exports = async (req, res) => {
         await rest(`perfis?user_id=eq.${alvo.perfil_user_id}&papel=eq.barbeiro`, { metodo: "DELETE", prefer: "return=minimal" });
       }
       return res.status(200).json({ ok: true });
+    }
+
+    // Horário padrão da semana de um barbeiro, definido pelo dono
+    if (b.acao === "padrao-salvar") {
+      const prof = await profissionalDaBarbearia(b.profissionalId, perfil.barbearia_id);
+      if (!prof) return res.status(404).json({ message: "Profissional não encontrado." });
+      return res.status(200).json(await salvarPadraoDoBarbeiro(prof.id, perfil.barbearia_id, b.dias));
     }
 
     // Agenda de um barbeiro, publicada pelo dono (necessário para quem não tem login)

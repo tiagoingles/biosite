@@ -200,8 +200,8 @@ function financeiroPrevia() {
 }
 
 let equipeGestao = [
-  { id: "b1", nome: "Bruno", ativo: true, perfil_user_id: "u2", foto_url: null, comissao_pct: 40, atendimentos: { total: 148, ultimos30: 41, servicos: [{ nome: "Corte degradê", quantidade: 77 }, { nome: "Corte social", quantidade: 39 }, { nome: "Barba tradicional", quantidade: 32 }] } },
-  { id: "b2", nome: "Rafael", ativo: true, perfil_user_id: null, foto_url: null, comissao_pct: 45, atendimentos: { total: 64, ultimos30: 22, servicos: [{ nome: "Corte + barba", quantidade: 40 }, { nome: "Corte social", quantidade: 24 }] } },
+  { id: "b1", nome: "Bruno", ativo: true, temPadrao: true, perfil_user_id: "u2", foto_url: null, comissao_pct: 40, atendimentos: { total: 148, ultimos30: 41, servicos: [{ nome: "Corte degradê", quantidade: 77 }, { nome: "Corte social", quantidade: 39 }, { nome: "Barba tradicional", quantidade: 32 }] } },
+  { id: "b2", nome: "Rafael", ativo: true, temPadrao: false, perfil_user_id: null, foto_url: null, comissao_pct: 45, atendimentos: { total: 64, ultimos30: 22, servicos: [{ nome: "Corte + barba", quantidade: 40 }, { nome: "Corte social", quantidade: 24 }] } },
 ];
 // Formulário inicial falso: começa vazio, como o dono recebe
 const formVazio = () => ({ barbearia: { nome: "", cidade: "", endereco: "", whatsapp: "", instagram: "", horario: "" }, dono: { nome: "", email: "", whatsapp: "", atende: false }, servicos: [], produtos: [], insumos: [], barbeiros: [], fotos: { logo: "", capa: "", ambiente: [] }, preferencias: { confirmacao: "", sinal: false, pixChave: "", pixNome: "" }, observacoes: "" });
@@ -275,7 +275,21 @@ esperaPrev.push(
   { id: "e2", cliente_id: null, nome: "Marcos Lima", telefone: "81999990022", servico: "Corte social", duracao_min: 30, profissional_id: "b1", dia: somaDias(hoje, 1), de: "09:00", ate: "11:30", observacao: "Prefere o Bruno", status: "esperando", contatado_em: null, pelo_site: false, criado_em: new Date(Date.now() - 2 * 36e5).toISOString() }
 );
 
-module.exports = { PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, formPrev, produtosPrev, vendasPrev, protesePrev, leads, painel, semana };
+// Horário padrão da semana (fase 41): só Bruno começa com padrão salvo; o resto vem da "última semana publicada"
+const padroesPrev = new Map([["b1", [1, 2, 3, 4, 5, 6, 0].map((dow) => ({ dow, trabalha: dow !== 0, inicio: "09:00", fim: "19:00", almocoInicio: dow === 6 ? "" : "12:00", almocoFim: dow === 6 ? "" : "13:00" }))]]);
+function padraoPrev(id) {
+  const salvo = padroesPrev.get(id);
+  if (salvo) return { origem: "padrao", dias: salvo };
+  return { origem: "ultima", dias: [1, 2, 3, 4, 5, 6, 0].map((dow) => ({ dow, trabalha: dow !== 0, inicio: "10:00", fim: "19:00", almocoInicio: "13:00", almocoFim: "14:00" })) };
+}
+function salvarPadraoPrev(id, dias, abertos) {
+  padroesPrev.set(id, dias.map((d) => ({ dow: d.dow, trabalha: !!d.trabalha, inicio: d.inicio || "09:00", fim: d.fim || "18:00", almocoInicio: d.almocoInicio || "", almocoFim: d.almocoFim || "" })));
+  const ficha = equipeGestao.find((p) => p.id === id);
+  if (ficha) ficha.temPadrao = true;
+  return { ...padraoPrev(id), modo: module.exports.modoAgenda, abertos };
+}
+
+module.exports = { modoAgenda: "semana", padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, formPrev, produtosPrev, vendasPrev, protesePrev, leads, painel, semana };
 Object.defineProperty(module.exports, "papel", { get: () => papel, set: (v) => { papel = v; }, enumerable: true });
 Object.defineProperty(module.exports, "googleAtivo", { get: () => googleAtivo, set: (v) => { googleAtivo = v; }, enumerable: true });
 Object.defineProperty(module.exports, "seq", { get: () => seq, set: (v) => { seq = v; }, enumerable: true });

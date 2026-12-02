@@ -208,7 +208,7 @@ test("aviso diário: só o agendador chama, nunca de madrugada e no máximo um p
     const madrugada = await as("2026-11-14T06:00:00Z", () => A.chamar(config, { query: { lembretes: "clube" }, headers: AGENDADOR }));
     assert.equal(madrugada.statusCode, 200);
     assert.equal(madrugada.body.avisos, 0);
-    assert.equal(chamadas.length, 0);
+    assert.equal(chamadas.filter((c) => !c.url.includes("agenda_publicacao")).length, 0, "de madrugada só a renovação das agendas consulta o banco");
 
     // 9h30 em Brasília: avisa o dono da GW (Thiago venceu; Felipe já foi lembrado)
     const manha = await as("2026-11-14T12:30:00Z", () => A.chamar(config, { query: { lembretes: "clube" }, headers: AGENDADOR }));
@@ -245,7 +245,7 @@ test("aviso diário sem push configurado não consulta nada", async () => {
   const r = await as("2026-11-14T12:30:00Z", () => A.chamar(config, { query: { lembretes: "clube" }, headers: AGENDADOR }));
   assert.equal(r.statusCode, 200);
   assert.equal(r.body.avisos, 0);
-  assert.equal(chamadas.length, 0);
+  assert.equal(chamadas.filter((c) => !c.url.includes("agenda_publicacao")).length, 0, "só a renovação das agendas consulta o banco");
 });
 
 test("agendador chamando sem o ?lembretes também roda o aviso; o navegador continua recebendo a configuração", async () => {

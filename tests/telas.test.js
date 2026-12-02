@@ -115,6 +115,7 @@ function rotasEquipe(gravados) {
       { id: UUIDS.bruno, nome: "Bruno", ativo: true, perfil_user_id: UUIDS.brunoUser, foto_url: null, comissao_pct: 40 },
       { id: UUIDS.rafael, nome: "Rafael", ativo: true, perfil_user_id: null, foto_url: null, comissao_pct: null },
     ] } },
+    { metodo: "GET", padrao: /\/rest\/v1\/disponibilidade\?/, resposta: { corpo: [{ profissional_id: UUIDS.bruno }] } },
     { metodo: "GET", padrao: /\/rest\/v1\/convites\?barbearia_id=eq\./, resposta: { corpo: [{ id: "c1", email: "lucas@exemplo.com", token: "t".repeat(48), expira_em: new Date(Date.now() + 864e5).toISOString() }] } },
     { metodo: "GET", padrao: /\/rest\/v1\/pedidos\?barbearia_id=eq\..*status=eq\.realizado/, resposta: { corpo: [
       { profissional_id: UUIDS.bruno, servico: "Corte", dia: A.hoje() },

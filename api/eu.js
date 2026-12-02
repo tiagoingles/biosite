@@ -7,6 +7,8 @@
 //   "foto-propria-link" / "foto-propria-salvar"   foto do próprio barbeiro;
 //   "agenda-dia-salvar" { dia, inicio, fim, almocoInicio, almocoFim, confirmar }
 //   "agenda-semana-salvar" { dias: [{ dia, inicio, fim, almocoInicio, almocoFim, folga }], confirmar }
+//   "padrao-salvar" { dias: [{ dow, trabalha, inicio, fim, almocoInicio, almocoFim }] }  horário padrão da semana (GET ?padrao=1 lê)
+//   "config-barbearia" { agendaPublicacao: sempre|semana|dia }  o dono escolhe como a agenda aparece no site
 //   "bloqueio-criar" { dia, inicio, fim, motivo } / "bloqueio-remover" { id } / "bloqueio-editar" { id, inicio, fim, motivo }
 //   "virar-barbeiro" { profissionalId? }  o dono passa a atender também (vira dono-barbeiro); com profissionalId,
 //                     assume a ficha dele que já está na equipe sem login, em vez de criar outra.
@@ -14,7 +16,7 @@ const crypto = require("crypto");
 const { rest, linkDeEnvio, cfg } = require("../lib/supabase");
 const { usuarioDaRequisicao, perfilDe, perfilDoContexto, barbeariaDe, ehAdminDaPlataforma, ehAdmin, papelDemo, profissionalDemo } = require("../lib/conta");
 const { dataValida, hojeBr } = require("../lib/horarios");
-const { agendaDoDia, agendaDaSemana, salvarDia, salvarSemana, criarBloqueio, removerBloqueio, editarBloqueio } = require("../lib/agenda-dia");
+const { agendaDoDia, agendaDaSemana, salvarDia, salvarSemana, criarBloqueio, removerBloqueio, editarBloqueio, lerPadrao, salvarPadraoDoBarbeiro, escolherModo } = require("../lib/agenda-dia");
 const { falha, corpoDe, UUID } = require("../lib/seguranca");
 
 // Foto do próprio barbeiro: JPG, PNG ou WebP até 5 MB, no bucket público "midia"
@@ -44,6 +46,13 @@ module.exports = async (req, res) => {
       if (!dataValida(dia)) return res.status(400).json({ message: "Data inválida." });
       if (q.semana === "1") return res.status(200).json(await agendaDaSemana(meu.id, dia, q.dias));
       return res.status(200).json(await agendaDoDia(meu.id, dia));
+    }
+
+    // Horário padrão da semana do próprio barbeiro
+    if (req.method === "GET" && q.padrao === "1") {
+      const meu = await meuProfissional(u.id);
+      if (!meu) return res.status(403).json({ message: "Sua conta não tem agenda de atendimento." });
+      return res.status(200).json(await lerPadrao(meu.id));
     }
 
     const perfil = await perfilDe(u.id);
@@ -163,10 +172,19 @@ module.exports = async (req, res) => {
         return res.status(200).json({ ok: true });
       }
 
+      if (b.acao === "padrao-salvar") {
+        const meu = await meuProfissional(u.id);
+        if (!meu) return res.status(403).json({ message: "Sua conta não tem agenda de atendimento." });
+        const ctx = await perfilDe(u.id);
+        return res.status(200).json(await salvarPadraoDoBarbeiro(meu.id, ctx.barbearia_id, b.dias));
+      }
+
       // Dono (ou o admin vendo o site): os agendamentos do site entram confirmados sozinhos ou não
       if (b.acao === "config-barbearia") {
         const ctx = await perfilDoContexto(u, req);
         if (!ehAdmin(ctx)) return res.status(403).json({ message: "Só o dono muda isso." });
+        // Como a agenda aparece no site (fase 41): sempre aberta, por semana ou por dia
+        if (b.agendaPublicacao !== undefined) return res.status(200).json({ ok: true, ...(await escolherModo(ctx.barbearia_id, b.agendaPublicacao)) });
         // Sinal no Pix (fase 22): a configuração inteira vem junto
         if (b.sinal !== undefined) {
           const lido = require("../lib/sinal").lerConfig(b.sinal, { validar: true });

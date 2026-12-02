@@ -287,6 +287,8 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         if (b.acao === "editar") { if (b.ativo !== undefined) p.ativo = b.ativo; if (b.preco !== undefined) p.preco = Number(String(b.preco).replace(",", ".")); if (b.custo !== undefined) p.custo = Number(String(b.custo).replace(",", ".")) || null; if (b.minimo !== undefined) p.minimo = Number(b.minimo); return json(res, 200, { ok: true }); }
         return json(res, 400, { message: "Ação desconhecida." });
       }
+      if (metodo === "GET" && q.padrao === "1") return json(res, 200, D.padraoPrev(q.profissionalId));
+      if (b.acao === "padrao-salvar") return json(res, 200, D.salvarPadraoPrev(b.profissionalId, b.dias, D.modoAgenda === "sempre" ? 26 : 0));
       if (q.agenda === "1") return json(res, 200, { profissional: { id: q.profissionalId, nome: "Rafael", temLogin: false }, ...semana(q.de || hoje, q.dias) });
       if (b.acao === "agenda-semana-salvar") return json(res, 200, semana(b.dias[0].dia, b.dias.length));
       if (metodo === "GET") return json(res, 200, { profissionais: D.equipeGestao, convites: D.convites });

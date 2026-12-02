@@ -28,6 +28,7 @@ const { usuarioDaRequisicao, ehAdminDaPlataforma } = require("../lib/conta");
 const { VERSAO: GERADOR_VERSAO } = require("../lib/gerador");
 const assinatura = require("../lib/assinatura");
 const { avisoDiarioDoClube, chamadaDoAgendador } = require("../lib/avisos");
+const { abrirAgendasDeTodas } = require("../lib/agenda-dia");
 
 const VITAIS = ["LCP", "CLS", "INP", "FCP", "TTFB", "carregamento"];
 const VERSAO = "2026-11-05";
@@ -144,7 +145,11 @@ module.exports = async (req, res) => {
   }
   // O aviso diário é a única tarefa agendada do projeto: a chamada do agendador da Vercel roda o aviso
   // mesmo se chegar sem o "?lembretes=clube" do vercel.json
-  if ((req.query && req.query.lembretes === "clube") || chamadaDoAgendador(req)) return avisoDiarioDoClube(req, res);
+  if ((req.query && req.query.lembretes === "clube") || chamadaDoAgendador(req)) {
+    // Antes do aviso, as barbearias em "Sempre aberta" renovam os próximos 30 dias (só quando o agendador chama)
+    if (chamadaDoAgendador(req)) await abrirAgendasDeTodas().catch((e) => console.error("abrir agendas:", e.message));
+    return avisoDiarioDoClube(req, res);
+  }
 
   res.setHeader("Cache-Control", "public, max-age=300");
   const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");

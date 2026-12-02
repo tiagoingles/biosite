@@ -446,7 +446,7 @@ details code{background:var(--bg);padding:1px 5px;border-radius:4px}
 
 <script src="/conta.js"></script>
 <script>
-const GERADOR_VERSAO = 22;
+const GERADOR_VERSAO = 23;
 const FONTS = {
   "Poppins":"Poppins:wght@400;600;700",
   "Montserrat":"Montserrat:wght@400;600;800",
@@ -1019,22 +1019,29 @@ body.tem-cat .app-faixa:not(.app-avisos){bottom:calc(88px + env(safe-area-inset-
 `;
 }
 function simuladorBotao(){
-  var b=document.getElementById("simBtn");
+  var b=document.getElementById("simBtn"),s=null;
   if(!b)return;
+  function msg(t){var e=document.getElementById("simEscolhido");if(e)e.textContent=t}
   function abrir(){
     window.Simulador.abrir({aoEscolher:function(c){
       window.__proteseModelo=c;
-      var m=window.Simulador.modeloPorCodigo(c),e=document.getElementById("simEscolhido");
-      if(e)e.textContent="Modelo escolhido: "+(m?m.nome:c)+". Agora toque no serviço para agendar."
+      var m=window.Simulador.modeloPorCodigo(c);
+      msg("Modelo escolhido: "+(m?m.nome:c)+". Agora toque no serviço para agendar.")
     }})
+  }
+  function pegar(){
+    if(s||window.Simulador)return;
+    s=document.createElement("script");
+    s.src="/simulador.js";
+    s.onerror=function(){s=null;msg("Não deu para abrir a câmera agora. Tente de novo.")};
+    document.head.appendChild(s)
   }
   b.addEventListener("click",function(){
     if(window.Simulador){abrir();return}
-    var s=document.createElement("script");
-    s.src="/simulador.js";s.onload=abrir;
-    s.onerror=function(){var e=document.getElementById("simEscolhido");if(e)e.textContent="Não deu para abrir a câmera agora. Tente de novo."};
-    document.head.appendChild(s)
-  })
+    pegar();
+    if(s)s.addEventListener("load",abrir)
+  });
+  setTimeout(pegar,1500)
 }
 function bioRuntime(){
   var C=JSON.parse(document.getElementById("bio-config").textContent);

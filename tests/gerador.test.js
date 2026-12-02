@@ -190,3 +190,19 @@ test("site da Dom Manolo: os 33 serviços do Booksy, na ordem de lá, com a pró
   for (const p of cfg.agenda.profissionais) assert.equal(p.servicos.length, 33);
   assert.ok(ler("dom-manolo-barbearia.html").includes('<section class="bloco svcs protese" id="protese">'));
 });
+
+// Pedido do Tiago (02/12): preço que varia mostra "a partir de". E o texto que o dono escreveu no lugar do preço
+// ("Sob consulta", "Grátis") não vira o número do financeiro: a prótese da Dom Manolo ganhou preço no painel e o
+// site passou a mostrar "R$ 0,00" na avaliação e "R$ 130,00" fixo na manutenção.
+test("preço em texto no site (\"Sob consulta\", \"Grátis\") fica como o dono escreveu; \"a partir de\" na Dom Manolo (gerador v24)", () => {
+  assert.ok(G.VERSAO >= 24);
+  const html = ler("dom-manolo-barbearia.html");
+  assert.ok(html.includes('if(String(s.preco||"").trim()&&isNaN(num(s.preco)))return;'), "o preço do financeiro não passa por cima do texto");
+  const p = (n) => extrairConfig(html).agenda.servicos.find((s) => s.nome === n).preco;
+  assert.equal(p("Avaliação para Prótese Capilar"), "Grátis");
+  assert.equal(p("Manutenção de Prótese Capilar"), "Sob consulta");
+  assert.equal(p("Colocação de Prótese Capilar"), "Sob consulta");
+  for (const n of ["Penteado", "Matizador", "Barba Lenhador", "Botox (sem o corte de cabelo)", "Botox + corte", "Corte de cabelo masculino comprido", "Hidratação"]) {
+    assert.match(p(n), /^A partir de \d/, n);
+  }
+});

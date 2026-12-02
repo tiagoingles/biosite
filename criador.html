@@ -446,7 +446,7 @@ details code{background:var(--bg);padding:1px 5px;border-radius:4px}
 
 <script src="/conta.js"></script>
 <script>
-const GERADOR_VERSAO = 23;
+const GERADOR_VERSAO = 24;
 const FONTS = {
   "Poppins":"Poppins:wght@400;600;700",
   "Montserrat":"Montserrat:wght@400;600;800",
@@ -1186,6 +1186,8 @@ function agendaRuntime(){
       var precos=j&&j.precos||{};
       (AG.servicos||[]).forEach(function(s){
         var v=precos[s.nome];if(typeof v!=="number"||!isFinite(v))return;
+        // Texto no lugar do preço ("Sob consulta", "Grátis"): fica o que o dono escreveu no site
+        if(String(s.preco||"").trim()&&isNaN(num(s.preco)))return;
         s.preco=(/^\s*a partir de/i.test(String(s.preco||""))?"A partir de ":"")+v.toFixed(2).replace(".",",");
         var card=document.querySelector('[data-agendar="'+String(s.id).replace(/["\\]/g,"")+'"] .svc-t small');
         if(card)card.textContent=[s.duracao,precoTxt(s.preco)].filter(Boolean).join(" · ");

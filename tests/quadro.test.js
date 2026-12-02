@@ -75,6 +75,9 @@ test("quadro no celular: não alarga a página, Atrasar só com o ícone e tela 
   // à vista; o conteúdo rola por cima deles e a janela não passa da altura visível
   assert.match(css, /\.dlg-corpo > \.dlg-acoes \{ position: sticky; bottom: 0;/);
   assert.match(css, /dialog\.dlg \{ max-height: min\(92vh, calc\(100dvh - 12px\)\);/);
+  // Na tela cheia do navegador, o aviso do Chrome ("Para sair da tela cheia...") cobre a parte de baixo da tela
+  // por alguns segundos: a janela (Mover) abre no meio, e não presa embaixo, para os botões não ficarem escondidos
+  assert.match(css, /@media \(max-width: 640px\) \{ html:fullscreen dialog\.dlg \{ margin: auto; width: calc\(100% - 24px\); border-radius: 20px; \} \}/);
   const q = ler("painel-quadro.js");
   assert.match(q, /requestFullscreen\(\{ navigationUI: "hide" \}\)/, "no Android, some também a barra do navegador");
   assert.match(q, /window\.addEventListener\("hashchange", fecharTelaCheia\)/, "trocar de aba sai da tela cheia");

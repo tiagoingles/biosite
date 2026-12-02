@@ -335,6 +335,10 @@ dialog.dlg::backdrop { background: rgba(12, 10, 9, 0.55); -webkit-backdrop-filte
 dialog.dlg { max-height: min(92vh, calc(100dvh - 12px)); overscroll-behavior: contain; }
 .dlg-corpo:has(> .dlg-acoes) { padding-bottom: 0; }
 .dlg-corpo > .dlg-acoes { position: sticky; bottom: 0; z-index: 2; background: var(--cartao); margin: -8px -18px 0; padding: 8px 18px calc(18px + env(safe-area-inset-bottom, 0px)); }
+/* Tela cheia do navegador (o quadro no Android): logo depois de entrar nela, o Chrome mostra embaixo, por alguns
+   segundos, o aviso "Para sair da tela cheia...", bem em cima dos botões (Voltar, Mover) de uma janela presa
+   embaixo. Na tela cheia, a janela abre no meio da tela, com os botões longe do aviso. */
+@media (max-width: 640px) { html:fullscreen dialog.dlg { margin: auto; width: calc(100% - 24px); border-radius: 20px; } }
 dialog.dlg[open] { animation: sobe 0.35s cubic-bezier(.2, .7, .2, 1); }
 @keyframes sobe { from { transform: translateY(24px); opacity: 0; } }
 

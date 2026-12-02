@@ -101,6 +101,8 @@
   P.brl = function (n) { return Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); };
   P.hoje = function () { return new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10); };
   P.somaDias = function (iso, n) { var d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  // Modelo de prótese escolhido pelo cliente no simulador da câmera (códigos de simulador.js)
+  P.modeloProtese = function (codigo) { return { natural: "Natural", volume: "Volume", entradas: "Entradas", topo: "Topo" }[codigo] || ""; };
   P.dataBr = function (iso) { var p = String(iso).split("-"); return p[2] + "/" + p[1]; };
   P.diaSemana = function (iso) { return new Date(iso + "T12:00:00Z").getUTCDay(); };
   P.diaCurto = function (iso) { return DIAS_CURTO[P.diaSemana(iso)] + " " + P.dataBr(iso); };

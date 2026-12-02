@@ -81,6 +81,7 @@
         h("div", { class: "titulo" }, [h("b", { texto: p.servico }), h("span", { class: "selos" }, [clube ? h("span", { class: "selo selo-clube", texto: "Clube · não cobrar" }) : null, p.serie_id ? h("span", { class: "selo selo-neutro", texto: "↻ Repete" }) : null, P.selo(p)])]),
         h("div", { class: "meta" }, meta),
         p.observacao ? h("p", { class: "obs", texto: p.observacao }) : null,
+        P.modeloProtese(p.protese_modelo) ? h("p", { class: "obs", texto: "Modelo de prótese escolhido na câmera: " + P.modeloProtese(p.protese_modelo) }) : null,
         acoes.childNodes.length ? acoes : null,
       ]),
     ]);

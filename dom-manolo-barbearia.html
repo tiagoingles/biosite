@@ -224,6 +224,7 @@ a.ag-op{text-decoration:none}
 .protese{border:2px solid var(--acento);border-radius:16px;padding:16px;background:color-mix(in srgb,var(--acento) 8%,transparent)}
 .protese h2{margin-top:0}
 .protese-sub{margin:-4px 0 12px;opacity:.85;font-size:15px}
+.protese-camera{margin:0 0 14px}.protese-camera .btn{width:100%;justify-content:center;border:0;cursor:pointer;font:inherit;font-weight:600}.protese-camera .protese-sub{margin:8px 0 0}
 .sinal-box{border:2px solid var(--acento);border-radius:14px;padding:14px;display:grid;gap:6px;justify-items:center;text-align:center;margin:10px 0}
 .sinal-box small{opacity:.85}
 .sinal-qr svg{display:block;width:184px;height:184px;background:#fff;padding:8px;border-radius:10px}
@@ -950,6 +951,7 @@ body.tem-cat .app-faixa:not(.app-avisos){bottom:calc(88px + env(safe-area-inset-
     }else if(sel.mais&&sel.mais.length)corpo.servicos=escolhidos().map(function(s){return {nome:s.nome,preco:s.preco||""}});
     if(digitos){corpo.whatsapp=zap;corpo.novidades=novidades}
     if(peloClube){corpo.clube=true;corpo.clubeWhatsapp=zap}
+    if(window.__proteseModelo)corpo.protese_modelo=window.__proteseModelo;
     var botao=$("agEnviar"),rotulo=botao.querySelector("span"),original=rotulo?rotulo.textContent:"";
     enviando=true;botao.disabled=true;if(rotulo)rotulo.textContent="Enviando…";
     // Grava o pedido (pendente, ou já confirmado quando a barbearia confirma sozinha) e recebe o código; se o horário já foi ocupado, avisa e volta à escolha da hora
@@ -1007,5 +1009,6 @@ body.tem-cat .app-faixa:not(.app-avisos){bottom:calc(88px + env(safe-area-inset-
     if(!ultimo.confirmado&&!ultimo.sinal)abrirLink(ultimo.link);
   }
 })()</script>
+
 <script>(function(){var n=0;function e(t,d){if(n++>3||!navigator.sendBeacon)return;try{navigator.sendBeacon("/api/config",new Blob([JSON.stringify({tipo:"erro",nome:String(t),detalhe:String(d).slice(0,500),rota:location.pathname})],{type:"application/json"}))}catch(x){}}addEventListener("error",function(v){e((v.error&&v.error.name)||"Error",v.message+" @"+v.lineno)});addEventListener("unhandledrejection",function(v){e("Promise",(v.reason&&v.reason.message)||v.reason)})})()</script>
 </body></html>

@@ -33,7 +33,7 @@ function sincronizado(criador) {
   let c = criador;
 
   // Funções inteiras (as do app na tela do celular, gerador v12, entram antes de bioRuntime se faltarem)
-  for (const nome of ["bioRuntime", "agendaRuntime", "appRuntime", "nomeCurto", "manifestJSON", "desenharIcone", "bioEstilos"]) {
+  for (const nome of ["bioRuntime", "agendaRuntime", "simuladorBotao", "appRuntime", "nomeCurto", "manifestJSON", "desenharIcone", "bioEstilos"]) {
     const g = faixaDaFuncao(ger, nome);
     if (c.indexOf("function " + nome + "(") < 0) {
       const i = c.indexOf("function bioRuntime(");

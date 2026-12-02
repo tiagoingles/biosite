@@ -225,3 +225,26 @@ test("site: vários serviços viram um atendimento com os nomes juntos, o tempo 
   assert.ok(fonte.includes("duracao:duracaoTotal()") && fonte.includes("t+duracaoDe(s)<=240"), "tempo total, no máximo 4 horas");
   for (const site of ["dom-manolo-barbearia.html", "barbearia-modelo.html"]) assert.ok(fs.readFileSync(path.join(__dirname, "..", site), "utf8").includes("+ Adicionar outro serviço"), site);
 });
+
+test("modelo de prótese do simulador: grava o código conhecido depois do pedido e ignora o desconhecido", async () => {
+  const patch = { metodo: "PATCH", padrao: /\/rest\/v1\/pedidos\?id=eq\./, resposta: { status: 204 } };
+  const chamadas = A.instalarFetch([patch, ...rotasDoSite()]);
+  const r = await A.chamar(pedido, { metodo: "POST", corpo: { ...base(), protese_modelo: "volume" } });
+  assert.equal(r.statusCode, 201);
+  const p = chamadas.find((c) => c.metodo === "PATCH" && c.url.includes("pedidos?id=eq." + UUIDS.pedido));
+  assert.ok(p, "guarda o modelo no pedido");
+  assert.deepEqual(p.corpo, { protese_modelo: "volume" });
+
+  const outras = A.instalarFetch([patch, ...rotasDoSite()]);
+  const r2 = await A.chamar(pedido, { metodo: "POST", corpo: { ...base(), protese_modelo: "<script>" } });
+  assert.equal(r2.statusCode, 201);
+  assert.ok(!outras.some((c) => c.metodo === "PATCH"), "modelo inventado não é gravado");
+  const r3 = await A.chamar(pedido, { metodo: "POST", corpo: base() });
+  assert.equal(r3.statusCode, 201);
+});
+
+test("modelo de prótese: se o banco falhar ao guardar o modelo, o pedido continua valendo", async () => {
+  A.instalarFetch([{ metodo: "PATCH", padrao: /\/rest\/v1\/pedidos\?id=eq\./, resposta: { status: 500, corpo: { message: "x" } } }, ...rotasDoSite()]);
+  const r = await A.chamar(pedido, { metodo: "POST", corpo: { ...base(), protese_modelo: "natural" } });
+  assert.equal(r.statusCode, 201);
+});

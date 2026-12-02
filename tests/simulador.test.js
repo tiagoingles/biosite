@@ -101,3 +101,38 @@ test("o arquivo do simulador não usa chave de IA e só baixa a biblioteca ao ab
   assert.ok(/import\(BASE_MEDIAPIPE/.test(txt), "a biblioteca é carregada sob demanda");
   assert.ok(/VERSAO_MEDIAPIPE = "\d+\.\d+\.\d+"/.test(txt), "versão fixa");
 });
+
+// ---- Site (gerador), agendamento e painel ----
+const fs2 = require("fs");
+const path2 = require("path");
+const G = require("../lib/gerador");
+const { extrairConfig } = require("../lib/servidor");
+const lerArq = (a) => fs2.readFileSync(path2.join(__dirname, "..", a), "utf8").replace(/\r\n/g, "\n");
+
+test("gerador: o botão 'Experimentar na câmera' só aparece com simulador ligado e serviço de prótese", () => {
+  const cfg = extrairConfig(lerArq("barbearia-modelo.html"));
+  const ligado = G.bioHTML({ ...cfg, simulador: true }, (u) => u);
+  assert.match(ligado, /id="simBtn"[^>]*>Experimentar na câmera</);
+  assert.match(ligado, /\/simulador\.js/);
+  assert.ok(!/<script[^>]*src="\/simulador\.js"/.test(ligado), "o simulador só é baixado no toque do botão");
+  assert.match(ligado, /corpo\.protese_modelo=window\.__proteseModelo/, "o modelo vai junto com o pedido");
+  const desligado = G.bioHTML({ ...cfg, simulador: false }, (u) => u);
+  assert.ok(!desligado.includes("simBtn") && !desligado.includes("Experimentar na câmera"));
+});
+
+test("sites: só a Barbearia Modelo está com o simulador ligado", () => {
+  for (const s of ["barbearia-modelo", "barbearia-exemplo", "dom-manolo-barbearia", "gw-barbearia", "jm-barbearia"]) {
+    const html = lerArq(s + ".html");
+    assert.equal(html.includes('id="simBtn"'), s === "barbearia-modelo", s);
+    assert.equal(G.bioHTML(extrairConfig(html), (u) => u).replace(/\r\n/g, "\n"), html, s + " igual ao gerador atual");
+  }
+});
+
+test("painel: o modelo escolhido aparece no cartão do pedido e na ficha de prótese; migração só acrescenta", () => {
+  assert.match(lerArq("painel-agenda.js"), /Modelo de prótese escolhido na câmera/);
+  assert.match(lerArq("painel-protese.js"), /modelo_camera/);
+  assert.match(lerArq("lib/pedidos-painel.js"), /para_nome,protese_modelo"/);
+  const sql = lerArq("supabase/fase40-protese-modelo.sql");
+  assert.match(sql, /add column if not exists protese_modelo text/);
+  assert.ok(!/drop |delete |truncate /i.test(sql), "migração só acrescenta");
+});

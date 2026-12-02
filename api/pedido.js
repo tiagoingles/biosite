@@ -10,6 +10,7 @@
 // GET, PATCH e POST com "acao": o painel lista e decide os pedidos (ver lib/pedidos-painel.js).
 // Usa a mesma função para não passar do limite de funções da Vercel no plano gratuito.
 const { rest } = require("../lib/supabase");
+const simulador = require("../simulador");
 const { codigoNovo, texto } = require("../lib/agenda");
 const painel = require("../lib/pedidos-painel");
 const { avisarNovoPedido } = require("../lib/avisos");
@@ -153,6 +154,8 @@ module.exports = async (req, res) => {
   const qualquer = b.qualquer === true;
   const cliente = texto(b.cliente, 80);
   const observacao = texto(b.observacao, 200);
+  // Modelo de prótese escolhido no simulador da câmera: só aceita os códigos conhecidos (ver simulador.js)
+  const proteseModelo = (simulador.modeloPorCodigo(texto(b.protese_modelo, 20)) || {}).codigo || null;
   // Duração do serviço, para bloquear o horário certo na agenda. Sem valor válido, assume 30 min.
   const duracao = Number.isInteger(Number(b.duracao)) && Number(b.duracao) >= 5 && Number(b.duracao) <= 240 ? Number(b.duracao) : 30;
 
@@ -270,6 +273,13 @@ module.exports = async (req, res) => {
       if (r && r.erro === "limite_barbearia") return erro(res, 429, "A barbearia recebeu muitos pedidos hoje. Fale com ela pelo WhatsApp.");
       if (r && r.erro === "clube") return res.status(422).json({ message: clube.mensagemDoClube(r), clube: true });
       if (!r || !r.id) throw new Error("Pedido não gravado: resposta inesperada do banco.");
+
+      // Modelo de prótese do simulador: guardado depois da criação (a função criar_pedido do banco não muda); falha não derruba o pedido
+      if (proteseModelo) {
+        await rest(`pedidos?id=eq.${r.id}`, { metodo: "PATCH", corpo: { protese_modelo: proteseModelo } }).catch((e) =>
+          console.error("modelo de prótese do pedido:", e.message)
+        );
+      }
 
       // Liga o pedido ao cadastro do cliente pelo WhatsApp (cria na primeira vez); falha não derruba o pedido
       if (zapCliente) {

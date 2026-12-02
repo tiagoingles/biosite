@@ -125,6 +125,7 @@
         h("ul", { class: "mini-lista" }, [
           f.telefone ? h("li", null, [h("span", { texto: "WhatsApp" }), h("b", { texto: f.telefone })]) : null,
           f.modelo ? h("li", null, [h("span", { texto: "Prótese" }), h("b", { texto: f.modelo })]) : null,
+          P.modeloProtese(f.modelo_camera) ? h("li", null, [h("span", { texto: "Modelo escolhido na câmera" }), h("b", { texto: P.modeloProtese(f.modelo_camera) })]) : null,
           f.profissional ? h("li", null, [h("span", { texto: "Responsável" }), h("b", { texto: f.profissional })]) : null,
           f.aplicada_em ? h("li", null, [h("span", { texto: "Aplicada em" }), h("b", { texto: P.dataBr(f.aplicada_em) + "/" + f.aplicada_em.slice(0, 4) })]) : null,
           h("li", null, [h("span", { texto: "Intervalo" }), h("b", { texto: f.intervalo_dias + " dias" })]),

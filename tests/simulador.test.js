@@ -136,3 +136,10 @@ test("painel: o modelo escolhido aparece no cartão do pedido e na ficha de pró
   assert.match(sql, /add column if not exists protese_modelo text/);
   assert.ok(!/drop |delete |truncate /i.test(sql), "migração só acrescenta");
 });
+
+test("vercel.json deixa o próprio site pedir a câmera (sem isso o navegador nem mostra o pedido de permissão)", () => {
+  const v = JSON.parse(lerArq("vercel.json"));
+  const pol = v.headers.flatMap((h) => h.headers).find((h) => h.key === "Permissions-Policy").value;
+  assert.match(pol, /camera=\(self\)/);
+  assert.match(pol, /microphone=\(\)/, "microfone continua bloqueado");
+});

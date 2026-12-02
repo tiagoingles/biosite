@@ -247,14 +247,15 @@
     var t = String(telefone || "").replace(/\D/g, "");
     return "https://wa.me/" + (t.length === 10 || t.length === 11 ? "55" + t : "") + "?text=" + encodeURIComponent(texto);
   };
-  // extra (remarcado, fase 24): { link } para o cliente aceitar ou recusar o novo horário e { era } o horário de antes
+  // extra (remarcado, fase 24): { link } para o cliente aceitar ou recusar o novo horário e { era } o horário de antes;
+  // extra (confirmado, agendado pelo painel com repetição): { repete } "Toda semana, até 05/03."
   P.mensagem = function (tipo, p, barbearia, extra) {
     var nome = P.primeiroNome(p.cliente);
     var quando = P.dataLonga(p.dia).replace(/^Hoje, /, "hoje, ").replace(/^Amanhã, /, "amanhã, ") + " às " + P.hm(p.horario);
     var com = p.profissional ? " com " + p.profissional : "";
     var cod = p.codigo ? "\nCódigo: " + p.codigo : "";
     var casa = barbearia || "barbearia";
-    if (tipo === "confirmado") return "Olá, " + nome + "! Seu horário na " + casa + " está confirmado ✅\n" + p.servico + com + "\n" + quando + cod + "\nAté lá!";
+    if (tipo === "confirmado") return "Olá, " + nome + "! Seu horário na " + casa + " está confirmado ✅\n" + p.servico + com + "\n" + quando + (extra && extra.repete ? "\n" + extra.repete : "") + cod + "\nAté lá!";
     if (tipo === "recusado") return "Olá, " + nome + ". Infelizmente não conseguimos atender no horário pedido (" + quando + "). Quer escolher outro horário?";
     if (tipo === "remarcado" && extra && extra.link) return "Olá, " + nome + "! Precisamos mudar o seu horário na " + casa + ".\nAgora: " + quando + " (" + p.servico + com + ")" + (extra.era ? "\nAntes: " + extra.era : "") + "\n\nVocê pode no novo horário? Toque no link para aceitar ou recusar:\n" + extra.link + cod;
     if (tipo === "remarcado") return "Olá, " + nome + "! Seu horário na " + casa + " foi remarcado para " + quando + " (" + p.servico + com + ")." + cod;

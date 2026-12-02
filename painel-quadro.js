@@ -154,13 +154,15 @@
         ligarBloco(el, p, { f: f, col: col, cols: function () { return cols; }, colunas: colunas, grade: function () { return grade; }, ctx: ctx, dia: dia, hoje: hoje, podeMover: podeMover, mudarColuna: mudarColuna, redesenhar: redesenhar });
         col.appendChild(el);
       });
-      // Espaço livre: tocar abre o encaixe naquela hora (de 15 em 15 minutos)
+      // Espaço livre: tocar marca naquela hora (de 15 em 15 minutos). Horário à frente abre o Agendar; o horário de
+      // agora (começou há pouco ou começa em até 10 min) abre o Encaixe, para quem chegou sem marcar.
       col.addEventListener("click", function (e) {
         if (!editavel || e.target.closest(".q-bloco") || e.target.closest(".q-trava")) return;
         var r = col.getBoundingClientRect();
         var hora = f.ini + Math.floor((e.clientY - r.top) / PX / 15) * 15;
         if (dia === hoje && hora + 15 < agoraMin()) { P.toast("Esse horário já passou."); return; }
-        P.encaixe(ctx, { dia: dia, horario: hm(hora), profissionalId: c.id });
+        var agora = dia === hoje && hora <= agoraMin() + 10;
+        (agora ? P.encaixe : P.agendar)(ctx, { dia: dia, horario: hm(hora), profissionalId: c.id });
       });
       corpo.appendChild(col);
       return col;

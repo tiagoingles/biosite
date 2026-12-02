@@ -490,3 +490,112 @@ test("encaixe com vários serviços: cada um com barbeiro, horário e para quem;
   r = await A.chamar(pedido, { metodo: "POST", corpo: { ...corpo, itens: Array.from({ length: 7 }, () => corpo.itens[0]) }, token: "token-dono" });
   assert.equal(r.statusCode, 400);
 });
+
+// Agendar (pedido do Tiago, 02/12): o dono ou o barbeiro marca o horário para o cliente; o encaixe fica para quem chegou
+test("agendar: o horário marcado pelo painel já entra confirmado; dia ou horário que passou fica para o encaixe", async () => {
+  const { agoraMinBr } = require("../lib/horarios");
+  const chamadas = A.instalarFetch([
+    ...A.rotasDeConta(),
+    { padrao: /\/rest\/v1\/servicos_precos\?barbearia_id=eq\.[^&]+&nome=eq\.Corte&select=nome/, resposta: { corpo: [{ nome: "Corte" }] } },
+    { padrao: /\/rest\/v1\/servicos_precos\?barbearia_id=eq\.[^&]+&nome=eq\.Corte&select=preco/, resposta: { corpo: [{ preco: "40" }] } },
+    { padrao: /\/rest\/v1\/profissionais\?id=eq\./, resposta: (url) => ({ corpo: [url.includes(UUIDS.rafael) ? { id: UUIDS.rafael, nome: "Rafael" } : { id: UUIDS.bruno, nome: "Bruno" }] }) },
+    { padrao: /\/rest\/v1\/barbearias\?id=eq\./, resposta: { corpo: [{ slug: "gw-teste" }] } },
+    { padrao: /\/rest\/v1\/bloqueios\?/, resposta: { corpo: [] } },
+    { padrao: /\/rest\/v1\/rpc\/criar_pedido/, resposta: { corpo: { id: UUIDS.pedido } } },
+    { padrao: /\/rest\/v1\/pedidos\?id=eq\./, resposta: { corpo: [pedidoBase({ status: "confirmado" })] } },
+  ]);
+  const criado = () => chamadas.filter((c) => c.url.includes("criar_pedido")).pop().corpo.p;
+  const corpo = { acao: "agendar", servico: "Corte", cliente: "João", dia: A.daquiA(1), horario: "10:00", duracao: 40, profissionalId: UUIDS.rafael };
+  let r = await A.chamar(pedido, { metodo: "POST", corpo: { ...corpo, dia: A.daquiA(-1) }, token: "token-dono" });
+  assert.equal(r.statusCode, 400, "dia que passou não se agenda");
+  assert.match(r.body.message, /use o Encaixe/);
+  if (agoraMinBr() >= 10) {
+    r = await A.chamar(pedido, { metodo: "POST", corpo: { ...corpo, dia: HOJE, horario: "00:00" }, token: "token-dono" });
+    assert.equal(r.statusCode, 400, "horário de hoje que já passou também não");
+  }
+  assert.ok(!chamadas.some((c) => c.url.includes("criar_pedido")), "nada gravado até aqui");
+  r = await A.chamar(pedido, { metodo: "POST", corpo, token: "token-dono" });
+  assert.equal(r.statusCode, 201, JSON.stringify(r.body));
+  assert.equal(criado().status, "confirmado", "agendado pelo painel já entra confirmado");
+  assert.equal(criado().profissional_id, UUIDS.rafael, "o dono escolhe o barbeiro");
+  assert.equal(criado().origem, undefined, "não entra no limite de pedidos do site");
+  r = await A.chamar(pedido, { metodo: "POST", corpo, token: "token-bruno" });
+  assert.equal(r.statusCode, 201);
+  assert.equal(criado().status, "confirmado", "o barbeiro também agenda");
+  assert.equal(criado().profissional_id, UUIDS.bruno, "sempre na agenda dele");
+  // O encaixe continua como antes: entra como Encaixe e aceita registrar um dia que passou
+  r = await A.chamar(pedido, { metodo: "POST", corpo: { ...corpo, acao: "avulso", dia: A.daquiA(-1) }, token: "token-dono" });
+  assert.equal(r.statusCode, 201);
+  assert.equal(criado().status, "avulso");
+});
+
+// Trocar serviço (pedido da Dom Manolo, 02/12): marcou corte e vai fazer cabelo e botox, no mesmo horário
+test("trocar serviço: soma os preços, confere o tempo novo no mesmo horário e não mexe no clube nem no encerrado", async () => {
+  let atual = pedidoBase({ status: "confirmado", servico: "Corte", duracao_min: 40, valor: 40 });
+  let rpc = () => ({ corpo: { pedido: { ...atual, duracao_min: 70 } } });
+  const chamadas = A.instalarFetch([
+    ...A.rotasDeConta(),
+    { metodo: "GET", padrao: /\/rest\/v1\/pedidos\?id=eq\./, resposta: () => ({ corpo: [atual] }) },
+    { metodo: "PATCH", padrao: /\/rest\/v1\/pedidos\?id=eq\./, resposta: (u, o, corpo) => ({ corpo: [{ ...atual, ...corpo }] }) },
+    { padrao: /servicos_precos\?barbearia_id=eq\.[^&]+&nome=eq\.Inventado/, resposta: { corpo: [] } },
+    { padrao: /servicos_precos\?barbearia_id=eq\.[^&]+&nome=eq\.[^&]+&select=nome/, resposta: { corpo: [{ nome: "cadastrado" }] } },
+    { padrao: /servicos_precos\?barbearia_id=eq\.[^&]+&nome=eq\.Botox&select=preco/, resposta: { corpo: [{ preco: "55" }] } },
+    { padrao: /servicos_precos\?barbearia_id=eq\.[^&]+&nome=eq\.Corte&select=preco/, resposta: { corpo: [{ preco: "40" }] } },
+    { padrao: /\/rest\/v1\/rpc\/remarcar_pedido/, resposta: (u, o, c) => rpc(c) },
+  ]);
+  const base = { acao: "servico", id: UUIDS.pedido, servicos: ["Botox", "Corte"], duracao: 70 };
+  let r = await A.chamar(pedido, { metodo: "POST", corpo: { ...base, servicos: ["Inventado"] }, token: "token-dono" });
+  assert.equal(r.statusCode, 400, "só serviço cadastrado");
+  r = await A.chamar(pedido, { metodo: "POST", corpo: { ...base, servicos: [] }, token: "token-dono" });
+  assert.equal(r.statusCode, 400, "pelo menos um serviço");
+  r = await A.chamar(pedido, { metodo: "POST", corpo: base, token: "token-dono" });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  const rp = chamadas.filter((c) => c.url.includes("remarcar_pedido")).pop().corpo.p;
+  assert.deepEqual([rp.dia, rp.horario, rp.profissional_id, rp.duracao_min], [atual.dia, "10:00", UUIDS.bruno, 70], "mesmo dia, horário e barbeiro; só o tempo muda");
+  const patch = chamadas.filter((c) => c.metodo === "PATCH").pop();
+  assert.deepEqual(patch.corpo, { servico: "Botox + Corte", valor: 95 }, "nomes juntos e preços somados");
+  assert.ok(patch.url.includes("status=in.(pendente,confirmado,avulso)"), "não mexe no que já foi encerrado (no banco)");
+  // O mesmo tempo: não precisa conferir a agenda
+  const antes = chamadas.length;
+  r = await A.chamar(pedido, { metodo: "POST", corpo: { ...base, servicos: ["Botox"], duracao: 40 }, token: "token-dono" });
+  assert.equal(r.statusCode, 200);
+  assert.ok(!chamadas.slice(antes).some((c) => c.url.includes("remarcar_pedido")), "tempo igual não confere a agenda");
+  // Encosta no próximo cliente: conflito; o dono pode marcar mesmo assim, o barbeiro não
+  rpc = (c) => (c.p.permitir_sobreposicao ? { corpo: { pedido: atual } } : { corpo: { erro: "conflito", horario: "10:40" } });
+  r = await A.chamar(pedido, { metodo: "POST", corpo: base, token: "token-dono" });
+  assert.equal(r.statusCode, 409);
+  assert.equal(r.body.podeSobrepor, true);
+  assert.match(r.body.message, /encosta no próximo cliente \(das 10:40\)/);
+  r = await A.chamar(pedido, { metodo: "POST", corpo: { ...base, sobrepor: true }, token: "token-dono" });
+  assert.equal(r.statusCode, 200, "o dono confirmou: marca mesmo assim");
+  r = await A.chamar(pedido, { metodo: "POST", corpo: { ...base, sobrepor: true }, token: "token-bruno" });
+  assert.equal(r.statusCode, 409, "o barbeiro não sobrepõe");
+  assert.equal(r.body.podeSobrepor, false);
+  // O barbeiro só mexe no atendimento dele; clube e encerrado ficam como estão
+  atual = pedidoBase({ profissional_id: UUIDS.rafael, profissional: "Rafael" });
+  r = await A.chamar(pedido, { metodo: "POST", corpo: base, token: "token-bruno" });
+  assert.equal(r.statusCode, 403);
+  atual = pedidoBase({ clube_assinante_id: UUIDS.pedido });
+  r = await A.chamar(pedido, { metodo: "POST", corpo: base, token: "token-dono" });
+  assert.equal(r.statusCode, 409, "clube: o serviço segue o plano");
+  atual = pedidoBase({ status: "realizado" });
+  r = await A.chamar(pedido, { metodo: "POST", corpo: base, token: "token-dono" });
+  assert.equal(r.statusCode, 409, "encerrado não muda");
+});
+
+test("agendar e trocar serviço na tela: botões nos dois painéis, horários livres e confirmação pelo WhatsApp", () => {
+  const ler = (f) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", f), "utf8");
+  const js = ler("painel-agenda.js");
+  assert.ok(js.includes('P.agendar = function (ctx, padrao) { return marcar(ctx, padrao, "agendar"); }') && js.includes('P.encaixe = function (ctx, padrao) { return marcar(ctx, padrao, "encaixe"); }'), "uma janela, dois jeitos");
+  assert.ok(js.includes('acao: agendar ? "agendar" : "avulso"'), "o agendar vai como agendar");
+  assert.ok(js.includes('"Agendar horário"') && js.includes('fetch("/api/horarios" + q)') && js.includes('"Horários livres"'), "mostra os horários livres do barbeiro");
+  assert.ok(js.includes('oferecerWhats("confirmado", paraMensagem(res.pedido, itens), ctx, "Horário agendado!"'), "oferece a confirmação pelo WhatsApp");
+  assert.ok(js.includes('"Trocar serviço"') && js.includes('acao: "servico"') && js.includes("!p.clube_assinante_id"), "trocar serviço no cartão (menos no clube)");
+  for (const f of ["painel-dono.html", "painel-barbeiro.html"]) {
+    const html = ler(f);
+    assert.ok(html.includes("P.agendar(ctx") && html.includes("P.encaixe(ctx") && html.includes('P.atalho("agenda", "Agendar"'), f + ": Agendar e Encaixe");
+  }
+  assert.ok(ler("painel-quadro.js").includes("(agora ? P.encaixe : P.agendar)(ctx"), "no quadro, espaço à frente abre o Agendar");
+  assert.ok(ler("painel-espera.js").includes("P.agendar(op.ctx"), "a lista de espera marca pelo Agendar");
+  assert.ok(ler("painel-comum.js").includes("extra && extra.repete"), "a confirmação diz que o horário se repete");
+});

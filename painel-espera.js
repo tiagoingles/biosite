@@ -120,12 +120,16 @@
     ]);
   }
 
-  // Marcar: abre o encaixe já com o cliente, o serviço, o dia e o horário (o da vaga ou o começo do que ele pode)
+  // Marcar: abre o Agendar (o horário entra confirmado e a confirmação vai pelo WhatsApp) já com o cliente, o serviço,
+  // o dia e o horário (o da vaga ou o começo do que ele pode). Horário que já passou fica em branco: o dono escolhe
+  // entre os livres.
   function marcarHorario(e, vaga) {
-    if (!op.ctx || !P.encaixe) return;
-    P.encaixe(op.ctx, {
-      dia: vaga ? vaga.dia : e.dia,
-      horario: vaga ? horaPara(e, vaga) : e.de,
+    if (!op.ctx || !P.agendar) return;
+    var dia = vaga ? vaga.dia : e.dia, hora = vaga ? horaPara(e, vaga) : e.de;
+    var passou = !hora || dia < P.hoje() || (dia === P.hoje() && P.min(hora) < P.agoraMin());
+    P.agendar(op.ctx, {
+      dia: dia,
+      horario: passou ? "" : hora,
       profissionalId: vaga ? vaga.profissional_id : e.profissional_id,
       servico: e.servico, // o tempo vem do serviço do site, como num encaixe comum
       cliente: e.nome,

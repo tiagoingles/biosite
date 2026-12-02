@@ -1,5 +1,6 @@
 // Componentes de agenda usados pelos dois painéis: cartão do pedido com as ações (confirmar,
-// recusar, encerrar, remarcar, cancelar, valor, WhatsApp), encaixe (atendimento espontâneo),
+// recusar, encerrar, remarcar, trocar serviço, cancelar, valor, WhatsApp), agendar (o dono ou o barbeiro marca o
+// horário para o cliente) e encaixe (cliente que chegou sem horário),
 // editor da semana (publicar vários dias) e bloqueios pontuais. Usa o painel-comum.js (window.Painel).
 (function () {
   "use strict";
@@ -42,6 +43,8 @@
     if (hojeAtivo && !p.chegou_em) botao(secundarias, "Chegou", "ok", "check", function (b) { marcarChegada(p, ctx, b); });
     if (hojeAtivo && !p.chegou_em && atraso >= 5) botao(secundarias, "Avisar atraso", "", "whats", function () { P.abrirWhats(textoAtraso(p, ctx), telefoneDe(p)); });
     if (editavel) botao(secundarias, "Remarcar", "", "relogio", function () { remarcar(p, ctx); });
+    // Trocar o serviço no mesmo horário (o do clube segue o plano do assinante)
+    if (editavel && !p.clube_assinante_id && ctx.servicos && ctx.servicos.length) botao(secundarias, "Trocar serviço", "", "tesoura", function () { trocarServico(p, ctx); });
     if (editavel && p.status !== "pendente") botao(secundarias, "Lembrete", "", "whats", function () { P.abrirWhats(P.mensagem("lembrete", p, ctx.barbearia), telefoneDe(p)); });
     // Atendimento sem cadastro do cliente: cadastrar (pelo celular dele, no painel ou ligando a um cadastro)
     if (!p.cliente_id && !p.clube_assinante_id && ["confirmado", "avulso", "realizado"].indexOf(p.status) > -1 && window.Clientes) {
@@ -399,20 +402,41 @@
     }
     return temposDoSite[slug];
   }
-  // "10:40" + 40 min -> "11:20"
-  function horaMais(hhmm, min) { var t = P.min(hhmm) + (Number(min) || 0); return String(Math.floor(t / 60) % 24).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); }
+  // "10:40" + 40 min -> "11:20" (sem horário, fica sem horário)
+  function horaMais(hhmm, min) {
+    if (!/^\d{2}:\d{2}/.test(String(hhmm || ""))) return "";
+    var t = P.min(hhmm) + (Number(min) || 0);
+    return String(Math.floor(t / 60) % 24).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+  }
   var REPETIR = [["", "Não repete"], ["7", "Toda semana"], ["14", "A cada 15 dias"], ["21", "A cada 3 semanas"], ["28", "A cada 4 semanas (1 vez por mês)"]];
+  // Tempo de cada serviço no site (fase 36), pelo nome sem diferença de maiúsculas
+  function chaveServico(nome) { return String(nome || "").trim().toLowerCase(); }
+  // Duração num select: tempo fora da lista (35, 160 min) entra nela
+  function usarDuracao(sel, m) {
+    m = Number(m) || 30;
+    if (!sel.querySelector('option[value="' + m + '"]')) {
+      var depois = Array.prototype.filter.call(sel.options, function (o) { return Number(o.value) > m; })[0];
+      sel.insertBefore(h("option", { value: m, texto: P.duracao(m) }), depois || null);
+    }
+    sel.value = String(m);
+  }
 
-  // Encaixe: cliente que chegou sem agendar (vai direto para a agenda, sem confirmação).
+  // Marcar pelo painel, na mesma janela, de dois jeitos (modo):
+  // - "agendar" (pedido do Tiago, 02/12): o dono ou o barbeiro marca o horário para o cliente, pelo telefone, pelo
+  //   WhatsApp ou no balcão para outro dia. Já entra confirmado, mostra os horários livres do barbeiro (os mesmos
+  //   do site) e, no fim, oferece mandar a confirmação para o cliente pelo WhatsApp;
+  // - "encaixe": o cliente chegou sem horário (fica como Encaixe na agenda, sem mensagem para o cliente).
   // Vários serviços de uma vez (fase 37): cada linha diz para quem é (o próprio cliente, filho ou filha, parente
   // ou outra pessoa), o serviço, o barbeiro, o horário e o tempo. O cliente da marcação é quem recebe os avisos.
   // padrao (opcional): { dia, horario, profissionalId, servico, duracao, cliente, clienteId, telefone, aoRegistrar }
   var PARA = [["", "O próprio cliente"], ["filho", "Filho ou filha"], ["parente", "Parente"], ["outro", "Outra pessoa"]];
   var MAX_LINHAS = 6;
-  function encaixe(ctx, padrao) {
+  function marcar(ctx, padrao, modo) {
     padrao = padrao || {};
+    var agendar = modo === "agendar";
+    var oQue = agendar ? "O horário" : "O encaixe";
     if (!ctx.servicos || !ctx.servicos.length) {
-      P.janela({ titulo: "Cadastre os serviços primeiro", conteudo: h("p", { class: "nota", texto: ctx.dono ? "Os serviços e preços são cadastrados no Financeiro. Depois disso, o encaixe fica disponível." : "O dono ainda não cadastrou os serviços e preços. Peça para ele cadastrar no Financeiro." }), acoes: [{ texto: "Entendi", classe: "principal", valor: "ok" }] });
+      P.janela({ titulo: "Cadastre os serviços primeiro", conteudo: h("p", { class: "nota", texto: ctx.dono ? "Os serviços e preços são cadastrados no Financeiro. Depois disso, dá para agendar e registrar encaixes pelo painel." : "O dono ainda não cadastrou os serviços e preços. Peça para ele cadastrar no Financeiro." }), acoes: [{ texto: "Entendi", classe: "principal", valor: "ok" }] });
       return;
     }
     var agora = P.agoraMin(), arred = Math.ceil(agora / 5) * 5;
@@ -424,7 +448,7 @@
     var novoTel = h("input", { type: "tel", inputmode: "tel", maxlength: 20, autocomplete: "off", placeholder: "(81) 99999-9999" });
     var novoBox = h("div", { class: "grade" }, [
       h("label", { class: "campo" }, ["WhatsApp do cliente novo (opcional)", novoTel]),
-      h("p", { class: "nota p", texto: "Ele entra na carteira de clientes com o nome e o WhatsApp, e este encaixe já fica na ficha dele." }),
+      h("p", { class: "nota p", texto: "Ele entra na carteira de clientes com o nome e o WhatsApp, e " + (agendar ? "este horário" : "este encaixe") + " já fica na ficha dele." }),
     ]);
     novoBox.hidden = true;
     function cadastrarNovo() {
@@ -452,7 +476,7 @@
             return h("button", { type: "button", class: "sugestao", onclick: function () {
               escolhido = c;
               cliente.value = c.nome;
-              P.trocar(sugestoes, h("p", { class: "nota p", texto: "Cliente da carteira" + (c.final ? " · WhatsApp final " + c.final : "") + ". O encaixe fica na ficha dele." }));
+              P.trocar(sugestoes, h("p", { class: "nota p", texto: "Cliente da carteira" + (c.final ? " · WhatsApp final " + c.final : "") + ". " + oQue + " fica na ficha dele." }));
             } }, [h("b", { texto: c.nome }), c.final ? h("span", { texto: " · final " + c.final }) : null]);
           }) : [h("p", { class: "nota p", texto: "Nenhum cliente com esse nome ou telefone na carteira." })]).concat([botaoNovo]));
         }).catch(function () { P.limpar(sugestoes); });
@@ -464,7 +488,7 @@
       cliente.value = padrao.cliente;
       if (padrao.clienteId) {
         escolhido = { id: padrao.clienteId, nome: padrao.cliente };
-        P.trocar(sugestoes, h("p", { class: "nota p", texto: "Cliente da carteira. O encaixe fica na ficha dele." }));
+        P.trocar(sugestoes, h("p", { class: "nota p", texto: "Cliente da carteira. " + oQue + " fica na ficha dele." }));
       } else if (padrao.telefone && ctx.dono) {
         novo = true;
         novoTel.value = padrao.telefone;
@@ -472,20 +496,14 @@
         P.trocar(sugestoes, h("p", { class: "nota p", texto: "Cliente novo: entra na carteira com o WhatsApp que deixou na lista de espera." }));
       }
     }
-    var dia = h("input", { type: "date", name: "dia", value: padrao.dia || P.hoje() });
+    // Agendar não volta no tempo: dia que passou (a agenda aberta num dia antigo) começa em hoje
+    var diaInicial = padrao.dia || P.hoje();
+    if (agendar && diaInicial < P.hoje()) diaInicial = P.hoje();
+    var dia = h("input", { type: "date", name: "dia", value: diaInicial });
+    if (agendar) dia.min = P.hoje();
     var equipe = ctx.equipe || [];
     // Tempo de cada serviço no site (fase 36): vale para todas as linhas
     var tempos = {};
-    function chaveServico(nome) { return String(nome || "").trim().toLowerCase(); }
-    // Duração da linha: tempo fora da lista (35, 160 min) entra nela
-    function usarDuracao(sel, m) {
-      m = Number(m) || 30;
-      if (!sel.querySelector('option[value="' + m + '"]')) {
-        var depois = Array.prototype.filter.call(sel.options, function (o) { return Number(o.value) > m; })[0];
-        sel.insertBefore(h("option", { value: m, texto: P.duracao(m) }), depois || null);
-      }
-      sel.value = String(m);
-    }
     function tempoDoServico(l) { var m = tempos[chaveServico(l.servico.value)]; if (m) usarDuracao(l.dur, m); }
 
     // ---------- linhas: um serviço cada ----------
@@ -521,16 +539,18 @@
       l.titulo = h("b");
       l.tirar = h("button", { type: "button", class: "botao mini perigo" }, [P.icone("lixo"), "Tirar"]);
       l.para.addEventListener("change", function () { l.boxNome.hidden = !l.para.value; if (l.para.value) l.nome.focus(); });
-      l.servico.addEventListener("change", function () { l.durMexida = false; tempoDoServico(l); ajustarHoras(); });
-      l.dur.addEventListener("change", function () { l.durMexida = true; ajustarHoras(); });
-      if (l.prof) l.prof.addEventListener("change", ajustarHoras);
-      l.hora.addEventListener("input", function () { l.horaAuto = false; ajustarHoras(); });
+      l.servico.addEventListener("change", function () { l.durMexida = false; tempoDoServico(l); ajustarHoras(); mudouLinha(l); });
+      l.dur.addEventListener("change", function () { l.durMexida = true; ajustarHoras(); mudouLinha(l); });
+      if (l.prof) l.prof.addEventListener("change", function () { ajustarHoras(); mudouLinha(l); });
+      l.hora.addEventListener("input", function () { l.horaAuto = false; ajustarHoras(); desenharLivres(); });
       l.tirar.addEventListener("click", function () {
+        var eraPrimeira = l === linhas[0];
         linhas.splice(linhas.indexOf(l), 1);
         l.el.remove();
         if (linhas[0]) linhas[0].horaAuto = false;
         ajustarHoras();
         atualizarLinhas();
+        if (eraPrimeira) porLivres();
       });
       l.el = h("fieldset", { class: "enc-linha" }, [
         h("div", { class: "enc-topo" }, [l.titulo, l.tirar]),
@@ -547,7 +567,9 @@
     }
     // Serviço que veio junto ("Corte + Barba", da lista de espera): uma linha para cada, um depois do outro
     var partes = String(padrao.servico || "").split(" + ").filter(function (n) { return ctx.servicos.some(function (s) { return s.nome === n; }); });
-    novaLinha({ servico: partes[0] || padrao.servico, profissionalId: padrao.profissionalId, horario: padrao.horario || String(Math.floor(arred / 60) % 24).padStart(2, "0") + ":" + String(arred % 60).padStart(2, "0"), duracao: partes.length > 1 ? null : padrao.duracao });
+    // Encaixe começa na hora de agora; agendar começa sem horário (o dono escolhe entre os livres)
+    var agoraHm = String(Math.floor(arred / 60) % 24).padStart(2, "0") + ":" + String(arred % 60).padStart(2, "0");
+    novaLinha({ servico: partes[0] || padrao.servico, profissionalId: padrao.profissionalId, horario: padrao.horario || (agendar ? "" : agoraHm), duracao: partes.length > 1 ? null : padrao.duracao });
     partes.slice(1).forEach(function (n) {
       var ult = linhas[linhas.length - 1];
       novaLinha({ servico: n, profissionalId: ult.prof ? ult.prof.value : null, horario: horaMais(ult.hora.value, ult.dur.value), horaAuto: true });
@@ -559,10 +581,44 @@
       if (ult.durMexida) { usarDuracao(l.dur, ult.dur.value); l.durMexida = true; }
       ajustarHoras();
     });
+    // Agendar: horários livres do barbeiro da primeira linha, no dia e com o tempo escolhidos (os mesmos que o site
+    // mostra). Um toque preenche o horário; dá para escrever outro à mão.
+    var livres = agendar && ctx.slug ? h("div", { class: "linha", style: "flex-wrap:wrap" }) : null;
+    var livresBox = livres ? h("div", { class: "campo" }, [h("span", { texto: "Horários livres" }), livres]) : null;
+    var horasLivres = null, pedidoLivres = 0;
+    function desenharLivres() {
+      if (!livres || !linhas[0]) return;
+      var l = linhas[0];
+      if (horasLivres === null) { P.trocar(livres, h("p", { class: "nota p", texto: "Procurando os horários livres…" })); return; }
+      if (!horasLivres.length) { P.trocar(livres, h("p", { class: "nota p", texto: "Nenhum horário livre nesse dia com esse tempo. Escolha outro dia ou escreva o horário." })); return; }
+      P.trocar(livres, horasLivres.map(function (x) {
+        var marcado = x === l.hora.value;
+        var b = h("button", { type: "button", class: "botao mini" + (marcado ? " principal" : ""), "aria-pressed": marcado ? "true" : "false", texto: x });
+        b.addEventListener("click", function () { l.hora.value = x; l.horaAuto = false; ajustarHoras(); desenharLivres(); });
+        return b;
+      }));
+    }
+    function carregarLivres() {
+      if (!livres || !linhas[0]) return;
+      var l = linhas[0], prof = l.prof ? l.prof.value : ctx.eu && ctx.eu.id, n = ++pedidoLivres;
+      if (!prof || !dia.value || dia.value < P.hoje()) { horasLivres = []; desenharLivres(); return; }
+      horasLivres = null;
+      desenharLivres();
+      var q = "?slug=" + encodeURIComponent(ctx.slug) + "&profissional=" + encodeURIComponent(prof) + "&dia=" + dia.value + "&duracao=" + (Number(l.dur.value) || 30);
+      fetch("/api/horarios" + q).then(function (r) { return r.json(); })
+        .then(function (j) { if (n === pedidoLivres) { horasLivres = j.horarios || []; desenharLivres(); } })
+        .catch(function () { if (n === pedidoLivres) { horasLivres = []; desenharLivres(); } });
+    }
+    function mudouLinha(l) { if (l === linhas[0]) carregarLivres(); }
+    // A primeira linha saiu: os horários livres passam para a nova primeira
+    function porLivres() { if (livresBox && linhas[0]) { linhas[0].el.appendChild(livresBox); carregarLivres(); } }
+    if (livres) { dia.addEventListener("change", carregarLivres); porLivres(); }
+
     temposDosServicos(ctx.slug).then(function (mapa) {
       tempos = mapa;
       linhas.forEach(function (l) { if (!l.durMexida) tempoDoServico(l); });
       ajustarHoras();
+      carregarLivres();
     });
 
     // Repetir (fase 36, só o dono): as mesmas linhas a cada 1, 2, 3 ou 4 semanas, até a data escolhida
@@ -592,8 +648,9 @@
       atualizarRepetir();
     }
     P.janela({
-      titulo: "Encaixe (sem agendamento)",
+      titulo: agendar ? "Agendar horário" : "Encaixe (sem agendamento)",
       conteudo: h("div", { class: "grade" }, [
+        h("p", { class: "nota p", texto: agendar ? "Para marcar o cliente num horário (pelo telefone, pelo WhatsApp ou no balcão para outro dia). Entra na agenda já confirmado." : "Para o cliente que chegou sem horário marcado e vai ser atendido agora." }),
         h("label", { class: "campo" }, ["Cliente", cliente]),
         sugestoes,
         novoBox,
@@ -603,13 +660,15 @@
         repetir ? h("div", { class: "grade d2" }, [h("label", { class: "campo" }, ["Repetir", repetir]), boxAte]) : null,
         repetir ? resumoRepetir : null,
       ]),
-      acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Registrar encaixe", classe: "principal", valor: "ok" }],
+      acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: agendar ? "Agendar" : "Registrar encaixe", classe: "principal", valor: "ok" }],
       validar: function () {
         var t = cliente.value.trim(), d = novoTel.value.replace(/\D/g, "");
         if (t.length < 2) return novo ? "Escreva o nome do cliente novo." : "Informe o nome do cliente.";
         if (!escolhido && /^[\d\s().+-]+$/.test(t)) return novo ? "Escreva o nome do cliente novo." : "Escolha o cliente na lista ou escreva o nome.";
         if (novo && d && (d.length < 10 || d.length > 13)) return "Confira o WhatsApp: DDD e número.";
-        if (linhas.some(function (l) { return !l.hora.value; })) return "Informe o horário de cada serviço.";
+        if (linhas.some(function (l) { return !l.hora.value; })) return agendar ? "Escolha o horário: toque num horário livre ou escreva a hora." : "Informe o horário de cada serviço.";
+        if (agendar && dia.value < P.hoje()) return "Escolha hoje ou um dia à frente.";
+        if (agendar && dia.value === P.hoje() && linhas.some(function (l) { return P.min(l.hora.value) < P.agoraMin() - 5; })) return "Esse horário já passou. Para o cliente que já está aqui, use o Encaixe.";
         if (repetir && repetir.value) {
           if (datasDaSerie().length < 2) return "Escolha até quando o horário se repete.";
           if (ate.value > P.somaDias(dia.value, 366)) return "Repita por no máximo 1 ano.";
@@ -624,7 +683,7 @@
         if (l.para.value) { x.paraQuem = l.para.value; if (l.nome.value.trim()) x.paraNome = l.nome.value.trim(); }
         return x;
       });
-      var corpo = { acao: "avulso", cliente: cliente.value.trim(), dia: dia.value };
+      var corpo = { acao: agendar ? "agendar" : "avulso", cliente: cliente.value.trim(), dia: dia.value };
       // Um serviço só: o corpo de sempre; vários: a lista de itens
       if (itens.length === 1) Object.assign(corpo, itens[0]); else corpo.itens = itens;
       if (escolhido) corpo.clienteId = escolhido.id;
@@ -632,14 +691,21 @@
       // Gravou: avisa (e mostra as datas da série que ficaram de fora)
       var feito = function (res) {
         var s = res && res.serie;
-        var comoRepete = s ? (REPETIR.filter(function (x) { return x[0] === String(s.cada); })[0] || ["", ""])[1].toLowerCase() : "";
-        P.toast(s ? (novo ? "Cliente cadastrado. " : "") + s.criados + " horários marcados, " + comoRepete + ", até " + P.dataBr(s.ate) + "."
+        var comoRepete = s ? (REPETIR.filter(function (x) { return x[0] === String(s.cada); })[0] || ["", ""])[1] : "";
+        var pronto = agendar ? "Horário agendado." : "Encaixe registrado na agenda.";
+        P.toast(s ? (novo ? "Cliente cadastrado. " : "") + s.criados + " horários marcados, " + comoRepete.toLowerCase() + ", até " + P.dataBr(s.ate) + "."
           : res && res.criados > 1 ? (novo ? "Cliente cadastrado. " : "") + res.criados + " serviços marcados na agenda."
-          : novo ? "Cliente cadastrado e encaixe registrado na agenda." : "Encaixe registrado na agenda.", "ok");
+          : novo ? "Cliente cadastrado e " + pronto.charAt(0).toLowerCase() + pronto.slice(1) : pronto, "ok");
         ctx.recarregar();
-        // Quem abriu o encaixe pela lista de espera tira o cliente da lista
+        // Quem abriu pela lista de espera tira o cliente da lista
         if (padrao.aoRegistrar) padrao.aoRegistrar(res);
-        if (s && s.pulados && s.pulados.length) avisarPulados(s.pulados);
+        var depois = s && s.pulados && s.pulados.length ? avisarPulados(s.pulados) : Promise.resolve();
+        // Agendado: oferece mandar a confirmação para o cliente pelo WhatsApp
+        if (agendar && res && res.pedido) {
+          depois.then(function () {
+            oferecerWhats("confirmado", paraMensagem(res.pedido, itens), ctx, "Horário agendado!", s ? { repete: comoRepete + ", até " + P.dataBr(s.ate) + "." } : null);
+          });
+        }
       };
       // Horário ocupado: o dono pode confirmar e marcar os dois no mesmo horário (fase 34)
       var mandar = function () {
@@ -652,7 +718,115 @@
         .then(function (j) { corpo.clienteId = j.cliente.id; mandar(); })
         .catch(function (e) { P.toast(e.message + " Busque pelo final do telefone para escolher quem já está na carteira.", "erro"); });
     });
+    // Mensagem da confirmação: com vários serviços, um por linha (com o barbeiro e o horário de cada um)
+    function paraMensagem(pedido, itens) {
+      if (itens.length < 2) return pedido;
+      var nomes = {};
+      equipe.forEach(function (e) { nomes[e.id] = e.nome; });
+      return Object.assign({}, pedido, {
+        profissional: "",
+        codigo: "",
+        servico: itens.map(function (x) {
+          var quem = nomes[x.profissionalId] || pedido.profissional;
+          return x.servico + (x.paraNome ? " (" + x.paraNome + ")" : "") + (quem ? " com " + quem : "") + " às " + x.horario;
+        }).join("\n"),
+      });
+    }
   }
+  // ---------- trocar o serviço (pedido da Dom Manolo, 02/12) ----------
+  // O cliente marcou corte e vai fazer cabelo e botox: um ou mais serviços no lugar do atual, no mesmo horário. O
+  // tempo vem do site (dá para mudar) e o valor vira a soma dos preços cadastrados (o servidor confere e calcula).
+  // Tempo maior que encosta no próximo cliente: o painel avisa (o dono pode marcar mesmo assim).
+  var MAX_SERVICOS = 4;
+  // Serviços cadastrados dentro do nome junto ("Botox + Corte + barba" -> ["Botox", "Corte + barba"]). O nome de um
+  // serviço também pode ter " + " (combo): em cada ponto vale o maior nome cadastrado que couber.
+  function servicosDoNome(nome, servicos) {
+    var conhecidos = {}, partes = String(nome || "").split(" + "), achados = [];
+    servicos.forEach(function (s) { conhecidos[s.nome] = true; });
+    for (var i = 0; i < partes.length;) {
+      var j = partes.length;
+      while (j > i && !conhecidos[partes.slice(i, j).join(" + ")]) j--;
+      if (j > i) { achados.push(partes.slice(i, j).join(" + ")); i = j; } else i++;
+    }
+    return achados;
+  }
+  function trocarServico(p, ctx) {
+    var precoDe = {};
+    ctx.servicos.forEach(function (s) { precoDe[s.nome] = s.preco; });
+    var atuais = servicosDoNome(p.servico, ctx.servicos);
+    var antes = Number(p.duracao_min) || 30;
+    var tempos = {}, durMexida = false, linhas = [];
+    var caixa = h("div", { class: "grade" });
+    var adicionar = h("button", { type: "button", class: "botao mini" }, [P.icone("mais_um"), "Adicionar serviço"]);
+    var dur = h("select", { "aria-label": "Tempo do atendimento" }, [15, 20, 30, 40, 45, 50, 60, 75, 90, 120].map(function (m) { return h("option", { value: m, texto: P.duracao(m) }); }));
+    usarDuracao(dur, antes);
+    var resumo = h("p", { class: "nota p" });
+    function nomes() { return linhas.map(function (l) { return l.sel.value; }); }
+    // Tempo do site somado; algum serviço sem tempo no site: fica o tempo de agora (dá para mudar)
+    function tempoDoSite() {
+      var t = 0;
+      for (var i = 0; i < linhas.length; i++) { var m = tempos[chaveServico(linhas[i].sel.value)]; if (!m) return 0; t += m; }
+      return Math.min(t, 240);
+    }
+    function atualizar() {
+      if (!durMexida) usarDuracao(dur, tempoDoSite() || antes);
+      var soma = 0, algum = false;
+      linhas.forEach(function (l) { var v = precoDe[l.sel.value]; if (v != null && l.sel.value) { soma += Number(v); algum = true; } });
+      resumo.textContent = "Fica: " + (algum ? P.brl(soma) : "sem preço") + " · " + P.duracao(dur.value) + ". Antes: " + (p.valor != null ? P.brl(p.valor) : "sem preço") + " · " + P.duracao(antes) + ".";
+      adicionar.hidden = linhas.length >= MAX_SERVICOS;
+      linhas.forEach(function (l) { l.tirar.hidden = linhas.length < 2; });
+    }
+    function novaLinha(nome) {
+      var l = {};
+      l.sel = h("select", { "aria-label": "Serviço" }, [h("option", { value: "", texto: "Escolha o serviço" })].concat(ctx.servicos.map(function (s) {
+        var o = h("option", { value: s.nome, texto: s.nome + (s.preco != null ? " · " + P.brl(s.preco) : "") });
+        if (s.nome === nome) o.selected = true;
+        return o;
+      })));
+      l.tirar = h("button", { type: "button", class: "botao mini perigo", "aria-label": "Tirar este serviço" }, [P.icone("lixo")]);
+      l.sel.addEventListener("change", function () { durMexida = false; atualizar(); });
+      l.tirar.addEventListener("click", function () { linhas.splice(linhas.indexOf(l), 1); l.el.remove(); durMexida = false; atualizar(); });
+      l.el = h("div", { class: "linha", style: "flex-wrap:nowrap" }, [h("label", { class: "campo", style: "flex:1;min-width:0" }, ["Serviço", l.sel]), l.tirar]);
+      linhas.push(l);
+      caixa.appendChild(l.el);
+      return l;
+    }
+    (atuais.length ? atuais : [""]).forEach(novaLinha);
+    adicionar.addEventListener("click", function () { novaLinha(""); atualizar(); });
+    dur.addEventListener("change", function () { durMexida = true; atualizar(); });
+    atualizar();
+    temposDosServicos(ctx.slug).then(function (mapa) { tempos = mapa; atualizar(); });
+    var quando = P.diaCurto(p.dia) + " às " + P.hm(p.horario) + (p.profissional ? " com " + p.profissional : "");
+    P.janela({
+      titulo: "Trocar serviço",
+      conteudo: h("div", { class: "grade" }, [
+        h("p", { class: "nota p", texto: "Agora: " + p.servico + ". O horário continua o mesmo (" + quando + ")." }),
+        caixa,
+        h("div", { class: "linha" }, adicionar),
+        h("label", { class: "campo" }, ["Tempo do atendimento", dur]),
+        resumo,
+      ]),
+      acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Trocar serviço", classe: "principal", valor: "ok" }],
+      validar: function () {
+        if (linhas.some(function (l) { return !l.sel.value; })) return "Escolha o serviço de cada linha (ou tire a linha).";
+        if (nomes().join(" + ") === p.servico && Number(dur.value) === antes) return "Nada mudou: escolha outro serviço ou outro tempo.";
+        return "";
+      },
+    }).then(function (r) {
+      if (r.valor !== "ok") return;
+      var corpo = { acao: "servico", id: p.id, servicos: nomes(), duracao: Number(dur.value) };
+      // Tempo novo encosta no próximo cliente: o dono pode confirmar e deixar os dois (fase 34)
+      var mandar = function () {
+        P.api("/api/pedido", { corpo: corpo }).then(function (res) {
+          var n = (res && res.pedido) || {};
+          P.toast("Serviço trocado: " + (n.servico || corpo.servicos.join(" + ")) + " · " + P.duracao(n.duracao_min || corpo.duracao) + (n.valor != null ? " · " + P.brl(n.valor) : "") + ".", "ok");
+          ctx.recarregar();
+        }).catch(function (e) { P.sobrepor(e, function () { corpo.sobrepor = true; mandar(); }, erro); });
+      };
+      mandar();
+    });
+  }
+
   // Datas da série que ficaram de fora (folga, bloqueio ou já com cliente): o dono marca à mão, se quiser
   function avisarPulados(pulados) {
     return P.janela({
@@ -775,7 +949,9 @@
   }
 
   P.cartaoPedido = cartaoPedido;
-  P.encaixe = encaixe;
+  P.agendar = function (ctx, padrao) { return marcar(ctx, padrao, "agendar"); };
+  P.encaixe = function (ctx, padrao) { return marcar(ctx, padrao, "encaixe"); };
+  P.trocarServico = trocarServico;
   P.temposDosServicos = temposDosServicos; // a aba Espera usa para saber o tempo do serviço
   P.oferecerHorarios = oferecerHorarios;
   P.venderProduto = venderProduto;

@@ -232,11 +232,22 @@ const servidor = http.createServer(async (req, res) => {
         const resumo = lista.map((x) => { const de = x.horario.slice(0, 5); const m = Number(x.horario.slice(0, 2)) * 60 + Number(x.horario.slice(3, 5)) + Number(b.minutos); x.horario = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); return { id: x.id, cliente: x.cliente, servico: x.servico, profissional: x.profissional, codigo: x.codigo, dia: x.dia, de, para: x.horario, telefone: (x.clientes && x.clientes.telefone) || "", avisado: !!b.avisar && x.cliente !== "Pedrinho", link: b.avisar || b.whatsapp ? LINK_PREVIA : "" }; });
         return json(res, 200, { movidos: lista.length, falhas: [], avisados: resumo.filter((x) => x.avisado).length, lista: resumo });
       }
+      // Trocar serviço: mesmo horário, valor somado e o tempo novo (encostou no próximo cliente: 409, o dono pode sobrepor)
+      if (b.acao === "servico" && p) {
+        const dur = Number(b.duracao) || p.duracao_min || 30, ini = Number(p.horario.slice(0, 2)) * 60 + Number(p.horario.slice(3, 5));
+        const conflito = !b.sobrepor && pedidos.find((x) => x.id !== p.id && x.dia === p.dia && x.profissional_id === p.profissional_id && ["pendente", "confirmado", "avulso", "realizado"].includes(x.status) && (() => { const a = Number(x.horario.slice(0, 2)) * 60 + Number(x.horario.slice(3, 5)); return a < ini + dur && ini < a + (x.duracao_min || 30); })());
+        if (conflito) return json(res, 409, { message: `Com ${dur} min, o atendimento encosta no próximo cliente (das ${conflito.horario.slice(0, 5)}).`, conflito: true, podeSobrepor: D.papel !== "barbeiro" });
+        const precos = painel(hoje).servicos;
+        const valor = (b.servicos || []).reduce((t, n) => t + ((precos.find((s) => s.nome === n) || {}).preco || 0), 0);
+        const fim = ini + dur;
+        Object.assign(p, { servico: (b.servicos || []).join(" + "), valor, duracao_min: dur, horario_fim: String(Math.floor(fim / 60)).padStart(2, "0") + ":" + String(fim % 60).padStart(2, "0") });
+        return json(res, 200, { pedido: p });
+      }
       // Conflito de horário (fase 34): o dono confirma e marca os dois no mesmo horário
-      if (b.acao === "avulso" && !b.sobrepor && pedidos.some((x) => x.dia === b.dia && x.horario === b.horario && (x.profissional_id || "b1") === (b.profissionalId || "b1") && ["pendente", "confirmado", "avulso"].includes(x.status))) return json(res, 409, { message: "Este horário já está ocupado (das " + b.horario + ").", conflito: true, podeSobrepor: true });
-      // Encaixe, com ou sem repetição (fase 36) e com vários serviços (fase 37: b.itens, cada um para alguém).
-      // Data já ocupada da série fica de fora e volta em pulados.
-      if (b.acao === "avulso") {
+      if ((b.acao === "avulso" || b.acao === "agendar") && !b.sobrepor && pedidos.some((x) => x.dia === b.dia && x.horario === b.horario && (x.profissional_id || "b1") === (b.profissionalId || "b1") && ["pendente", "confirmado", "avulso"].includes(x.status))) return json(res, 409, { message: "Este horário já está ocupado (das " + b.horario + ").", conflito: true, podeSobrepor: true });
+      // Encaixe ou agendar (já confirmado), com ou sem repetição (fase 36) e com vários serviços (fase 37: b.itens,
+      // cada um para alguém). Data já ocupada da série fica de fora e volta em pulados.
+      if (b.acao === "avulso" || b.acao === "agendar") {
         const linhas = Array.isArray(b.itens) && b.itens.length ? b.itens : [b];
         const datas = [b.dia];
         if (b.repetir) for (let d = somaDias(b.dia, b.repetir.cada); d <= b.repetir.ate; d = somaDias(d, b.repetir.cada)) datas.push(d);
@@ -250,7 +261,7 @@ const servidor = http.createServer(async (req, res) => {
             const ocupado = pedidos.some((x) => x.dia === d && x.horario === l.horario && (x.profissional_id || "b1") === prof && ["pendente", "confirmado", "avulso"].includes(x.status));
             if (i > 0 && ocupado && !b.sobrepor) { pulados.push({ dia: d, motivo: "ocupado", horario: l.horario }); return; }
             if (linhas.length > 1) grupos[d] = grupos[d] || "grupo-" + d + "-" + Date.now();
-            const n = P({ servico: l.servico, cliente: b.cliente, dia: d, horario: l.horario, status: "avulso", duracao_min: l.duracao, profissional_id: prof, profissional: prof === "b2" ? "Rafael" : "Bruno", serie_id: serieId, grupo_id: linhas.length > 1 ? grupos[d] : null, para_quem: l.paraQuem || null, para_nome: l.paraNome || null });
+            const n = P({ servico: l.servico, cliente: b.cliente, dia: d, horario: l.horario, status: b.acao === "agendar" ? "confirmado" : "avulso", duracao_min: l.duracao, profissional_id: prof, profissional: prof === "b2" ? "Rafael" : "Bruno", serie_id: serieId, grupo_id: linhas.length > 1 ? grupos[d] : null, para_quem: l.paraQuem || null, para_nome: l.paraNome || null });
             pedidos.push(n);
             criados.push(n);
           });

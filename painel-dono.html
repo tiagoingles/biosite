@@ -77,7 +77,8 @@
       <div class="linha" id="filtros"></div>
       <div class="kpis" id="kpisDia"></div>
       <div class="linha">
-        <button type="button" class="botao principal" id="btnEncaixe"></button>
+        <button type="button" class="botao principal" id="btnAgendar"></button>
+        <button type="button" class="botao" id="btnEncaixe"></button>
         <button type="button" class="botao" id="btnHorarios"></button>
         <button type="button" class="botao" id="btnVender"></button>
         <button type="button" class="botao" id="btnHoje">Hoje</button>
@@ -271,6 +272,7 @@
   $("sairTopo").onclick = P.sair;
   P.trocar($("diaAnt"), P.icone("seta_esq"));
   P.trocar($("diaProx"), P.icone("seta_dir"));
+  P.trocar($("btnAgendar"), [P.icone("agenda"), "Agendar"]);
   P.trocar($("btnEncaixe"), [P.icone("mais_um"), "Encaixe"]);
   P.trocar($("btnHorarios"), [P.icone("whats"), "Mandar horários"]);
   P.trocar($("btnVender"), [P.icone("dinheiro"), "Vender produto"]);
@@ -422,6 +424,8 @@
   $("diaAnt").onclick = function () { dia = P.somaDias(dia, -1); $("dia").value = dia; carregarDia(); };
   $("diaProx").onclick = function () { dia = P.somaDias(dia, 1); $("dia").value = dia; carregarDia(); };
   $("btnHoje").onclick = function () { dia = P.hoje(); $("dia").value = dia; carregarDia(); };
+  // Agendar: o dono marca o horário para o cliente (já confirmado); Encaixe: o cliente chegou sem horário
+  $("btnAgendar").onclick = function () { P.agendar(ctx, { dia: dia, profissionalId: filtro }); };
   $("btnEncaixe").onclick = function () { P.encaixe(ctx, { dia: dia, profissionalId: filtro }); };
   $("btnHorarios").onclick = function () { P.oferecerHorarios(ctx, { dia: dia, profissionalId: filtro }); };
   $("btnVender").onclick = function () { P.venderProduto(ctx); };
@@ -1183,7 +1187,8 @@
   // ---------- Atalhos da tela Hoje: o que o dono mais faz, a um toque ----------
   function montarAtalhos() {
     P.trocar($("atalhos"), [
-      P.atalho("mais_um", "Encaixe", function () { P.encaixe(ctx, {}); }, "principal"),
+      P.atalho("agenda", "Agendar", function () { P.agendar(ctx, {}); }, "principal"),
+      P.atalho("mais_um", "Encaixe", function () { P.encaixe(ctx, {}); }),
       P.atalho("whats", "Mandar horários", function () { P.oferecerHorarios(ctx, {}); }),
       P.atalho("dinheiro", "Vender produto", function () { P.venderProduto(ctx); }),
       P.atalho("agenda", "Agenda do dia", "#agenda"),

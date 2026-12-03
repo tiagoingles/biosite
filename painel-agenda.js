@@ -577,10 +577,26 @@
       h("p", { class: "nota p", texto: "Ele entra na carteira de clientes com o nome e o WhatsApp, e " + (agendar ? "este horário" : "este encaixe") + " já fica na ficha dele." }),
     ]);
     novoBox.hidden = true;
+    // Agendar sem cadastro (pedido da Dom Manolo, 02/12): quem ligou ou passou no balcão entra só na agenda, com o nome. O
+    // WhatsApp é opcional e serve só para mandar a confirmação agora: sem cadastro não há onde guardar o número.
+    var semTel = h("input", { type: "tel", inputmode: "tel", maxlength: 20, autocomplete: "off", placeholder: "(81) 99999-9999" });
+    var semAviso = h("p", { class: "nota p" });
+    var semBox = h("div", { class: "grade" }, [h("label", { class: "campo" }, ["WhatsApp do cliente (opcional)", semTel]), semAviso]);
+    function zapSem() { var d = semTel.value.replace(/\D/g, ""); return d.length > 11 && d.indexOf("55") === 0 ? d.slice(2) : d; }
+    // Só o nome: nem escolheu alguém da carteira nem pediu para cadastrar (o encaixe não manda aviso, então não pergunta)
+    function semCadastro() { return agendar && !escolhido && !novo; }
+    function atualizarSem() {
+      semBox.hidden = !semCadastro();
+      semAviso.textContent = zapSem()
+        ? "Sem cadastro: entra só na agenda, não na carteira de clientes. O número serve só para mandar a confirmação agora e não fica guardado."
+        : "Sem cadastro: entra só na agenda, não na carteira de clientes. Sem o WhatsApp, o cliente não recebe aviso do horário: avise por outro meio ou preencha o número.";
+    }
+    semTel.addEventListener("input", atualizarSem);
     function cadastrarNovo() {
       var t = cliente.value.trim();
       novo = true;
       escolhido = null;
+      atualizarSem();
       // Digitou o telefone na busca: ele vai para o campo do WhatsApp e o nome fica para escrever
       if (/^[\d\s().+-]+$/.test(t)) { novoTel.value = t; cliente.value = ""; }
       novoBox.hidden = false;
@@ -590,6 +606,7 @@
     if (ctx.dono) cliente.addEventListener("input", function () {
       if (novo) return;
       if (escolhido && cliente.value !== escolhido.nome) escolhido = null;
+      atualizarSem();
       clearTimeout(espera);
       var t = cliente.value.trim();
       if (escolhido || (t.length < 2 && t.replace(/\D/g, "").length < 3)) { P.limpar(sugestoes); return; }
@@ -601,10 +618,11 @@
           P.trocar(sugestoes, (lista.length ? lista.map(function (c) {
             return h("button", { type: "button", class: "sugestao", onclick: function () {
               escolhido = c;
+              atualizarSem();
               cliente.value = c.nome;
               P.trocar(sugestoes, h("p", { class: "nota p", texto: "Cliente da carteira" + (c.final ? " · WhatsApp final " + c.final : "") + ". " + oQue + " fica na ficha dele." }));
             } }, [h("b", { texto: c.nome }), c.final ? h("span", { texto: " · final " + c.final }) : null]);
-          }) : [h("p", { class: "nota p", texto: "Nenhum cliente com esse nome ou telefone na carteira." })]).concat([botaoNovo]));
+          }) : [h("p", { class: "nota p", texto: "Nenhum cliente com esse nome ou telefone na carteira. Dá para " + (agendar ? "agendar" : "registrar o encaixe") + " só com o nome, sem cadastrar." })]).concat([botaoNovo]));
         }).catch(function () { P.limpar(sugestoes); });
       }, 250);
     });
@@ -622,6 +640,7 @@
         P.trocar(sugestoes, h("p", { class: "nota p", texto: "Cliente novo: entra na carteira com o WhatsApp que deixou na lista de espera." }));
       }
     }
+    atualizarSem();
     // Agendar não volta no tempo: dia que passou (a agenda aberta num dia antigo) começa em hoje
     var diaInicial = padrao.dia || P.hoje();
     if (agendar && diaInicial < P.hoje()) diaInicial = P.hoje();
@@ -776,10 +795,11 @@
     P.janela({
       titulo: agendar ? "Agendar horário" : "Encaixe (sem agendamento)",
       conteudo: h("div", { class: "grade" }, [
-        h("p", { class: "nota p", texto: agendar ? "Para marcar o cliente num horário (pelo telefone, pelo WhatsApp ou no balcão para outro dia). Entra na agenda já confirmado." : "Para o cliente que chegou sem horário marcado e vai ser atendido agora." }),
+        h("p", { class: "nota p", texto: agendar ? "Para marcar o cliente num horário (pelo telefone, pelo WhatsApp ou no balcão para outro dia). Entra na agenda já confirmado. Cliente fora da carteira? Escreva só o nome: não precisa cadastrar." : "Para o cliente que chegou sem horário marcado e vai ser atendido agora." }),
         h("label", { class: "campo" }, ["Cliente", cliente]),
         sugestoes,
         novoBox,
+        semBox,
         h("label", { class: "campo" }, ["Dia", dia]),
         caixaLinhas,
         h("div", { class: "linha" }, adicionar),
@@ -792,6 +812,7 @@
         if (t.length < 2) return novo ? "Escreva o nome do cliente novo." : "Informe o nome do cliente.";
         if (!escolhido && /^[\d\s().+-]+$/.test(t)) return novo ? "Escreva o nome do cliente novo." : "Escolha o cliente na lista ou escreva o nome.";
         if (novo && d && (d.length < 10 || d.length > 13)) return "Confira o WhatsApp: DDD e número.";
+        if (semCadastro() && semTel.value.trim() && (zapSem().length < 10 || zapSem().length > 11)) return "Confira o WhatsApp: DDD e número.";
         if (linhas.some(function (l) { return !l.hora.value; })) return agendar ? "Escolha o horário: toque num horário livre ou escreva a hora." : "Informe o horário de cada serviço.";
         if (agendar && dia.value < P.hoje()) return "Escolha hoje ou um dia à frente.";
         if (agendar && dia.value === P.hoje() && linhas.some(function (l) { return P.min(l.hora.value) < P.agoraMin() - 5; })) return "Esse horário já passou. Para o cliente que já está aqui, use o Encaixe.";
@@ -803,6 +824,8 @@
       },
     }).then(function (r) {
       if (r.valor !== "ok") return;
+      // Só o nome (sem cadastro): o WhatsApp digitado vale só para a confirmação desta vez; sem ele, ninguém é avisado
+      var soNome = semCadastro(), zapDele = soNome ? zapSem() : "", semZap = soNome && !zapDele;
       var itens = linhas.map(function (l) {
         var x = { servico: l.servico.value, horario: l.hora.value, duracao: Number(l.dur.value) };
         if (l.prof) x.profissionalId = l.prof.value;
@@ -819,17 +842,21 @@
         var s = res && res.serie;
         var comoRepete = s ? (REPETIR.filter(function (x) { return x[0] === String(s.cada); })[0] || ["", ""])[1] : "";
         var pronto = agendar ? "Horário agendado." : "Encaixe registrado na agenda.";
-        P.toast(s ? (novo ? "Cliente cadastrado. " : "") + s.criados + " horários marcados, " + comoRepete.toLowerCase() + ", até " + P.dataBr(s.ate) + "."
+        var aviso = s ? (novo ? "Cliente cadastrado. " : "") + s.criados + " horários marcados, " + comoRepete.toLowerCase() + ", até " + P.dataBr(s.ate) + "."
           : res && res.criados > 1 ? (novo ? "Cliente cadastrado. " : "") + res.criados + " serviços marcados na agenda."
-          : novo ? "Cliente cadastrado e " + pronto.charAt(0).toLowerCase() + pronto.slice(1) : pronto, "ok");
+          : novo ? "Cliente cadastrado e " + pronto.charAt(0).toLowerCase() + pronto.slice(1) : pronto;
+        P.toast(aviso + (semZap ? " Sem WhatsApp, o cliente não recebe aviso." : ""), "ok");
         ctx.recarregar();
         // Quem abriu pela lista de espera tira o cliente da lista
         if (padrao.aoRegistrar) padrao.aoRegistrar(res);
         var depois = s && s.pulados && s.pulados.length ? avisarPulados(s.pulados) : Promise.resolve();
-        // Agendado: oferece mandar a confirmação para o cliente pelo WhatsApp
-        if (agendar && res && res.pedido) {
+        // Agendado: oferece mandar a confirmação para o cliente pelo WhatsApp. Sem cadastro e sem número não há para quem
+        // mandar (o aviso na tela já disse isso); com número, ele vale só para esta conversa e não é guardado.
+        if (agendar && res && res.pedido && !semZap) {
           depois.then(function () {
-            oferecerWhats("confirmado", paraMensagem(res.pedido, itens), ctx, "Horário agendado!", s ? { repete: comoRepete + ", até " + P.dataBr(s.ate) + "." } : null);
+            var msg = paraMensagem(res.pedido, itens);
+            if (zapDele) msg = Object.assign({}, msg, { clientes: { telefone: zapDele } });
+            oferecerWhats("confirmado", msg, ctx, "Horário agendado!", s ? { repete: comoRepete + ", até " + P.dataBr(s.ate) + "." } : null);
           });
         }
       };

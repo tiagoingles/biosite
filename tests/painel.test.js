@@ -590,7 +590,7 @@ test("agendar e trocar serviço na tela: botões nos dois painéis, horários li
   assert.ok(js.includes('P.agendar = function (ctx, padrao) { return marcar(ctx, padrao, "agendar"); }') && js.includes('P.encaixe = function (ctx, padrao) { return marcar(ctx, padrao, "encaixe"); }'), "uma janela, dois jeitos");
   assert.ok(js.includes('acao: agendar ? "agendar" : "avulso"'), "o agendar vai como agendar");
   assert.ok(js.includes('"Agendar horário"') && js.includes('fetch("/api/horarios" + q)') && js.includes('"Horários livres"'), "mostra os horários livres do barbeiro");
-  assert.ok(js.includes('oferecerWhats("confirmado", paraMensagem(res.pedido, itens), ctx, "Horário agendado!"'), "oferece a confirmação pelo WhatsApp");
+  assert.ok(js.includes("var msg = paraMensagem(res.pedido, itens);") && js.includes('oferecerWhats("confirmado", msg, ctx, "Horário agendado!"'), "oferece a confirmação pelo WhatsApp");
   assert.ok(js.includes('"Trocar serviço"') && js.includes('acao: "servico"') && js.includes("!p.clube_assinante_id"), "trocar serviço no cartão (menos no clube)");
   for (const f of ["painel-dono.html", "painel-barbeiro.html"]) {
     const html = ler(f);

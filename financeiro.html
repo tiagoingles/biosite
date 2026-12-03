@@ -452,16 +452,20 @@ button.perigo{color:var(--erro)}
       .catch(function (err) { msg("msgProdutos", err.message, "erro"); });
   }
   // cli (opcional): o campo "Cliente (opcional)" do produto (campoCliente). A compra fica na ficha do cliente, junto com os atendimentos.
-  function venderUm(p, botao, forma, cli) {
+  // data (opcional): o campo "Data da venda" do produto (campoData); venda de outro dia entra no caixa e no Financeiro daquele dia
+  function venderUm(p, botao, forma, cli, data) {
     if (!forma) { msg("msgProdutos", "Escolha como o cliente pagou (" + p.nome + ") antes de vender.", "erro"); return; }
     var erroCliente = cli ? cli.validar() : "";
     if (erroCliente) { msg("msgProdutos", erroCliente, "erro"); return; }
+    var erroData = data ? data.validar() : "";
+    if (erroData) { msg("msgProdutos", erroData, "erro"); return; }
     ocupado(botao, (cli ? cli.resolver() : Promise.resolve(null)).then(function (c) {
       var corpo = { acao: "vender", id: p.id, quantidade: 1, forma_pagamento: forma };
       if (c) corpo.clienteId = c.id;
+      if (data && data.valor()) corpo.dia = data.valor();
       return apiProdutos(corpo);
     })).then(function (r) {
-      msg("msgProdutos", "Venda de " + p.nome + (r.cliente ? " para " + r.cliente : "") + " registrada." + (r.baixo ? " Estoque baixo: hora de repor." : ""), r.baixo ? "" : "ok");
+      msg("msgProdutos", "Venda de " + p.nome + (r.cliente ? " para " + r.cliente : "") + " registrada." + notaDoDia(r) + (r.baixo ? " Estoque baixo: hora de repor." : ""), r.baixo ? "" : "ok");
       carregar();
     }).catch(function (err) { msg("msgProdutos", err.message, "erro"); });
   }
@@ -495,17 +499,20 @@ button.perigo{color:var(--erro)}
   // Produto de preço variável (a peça da prótese): não usa estoque. A cada venda a pessoa diz por quanto pegou e por quanto vendeu
   function textoLucro(n) { return (n >= 0 ? "Lucro de " : "Prejuízo de ") + brl(Math.abs(n)); }
   // cli: o campo "Cliente (opcional)" do produto (campoCliente); a venda fica na ficha desse cliente, junto com os atendimentos
-  function venderVariavel(p, botao, pegou, vendeu, forma, cli) {
+  function venderVariavel(p, botao, pegou, vendeu, forma, cli, data) {
     if (!pegou.trim() || !vendeu.trim()) { msg("msgProdutos", "Informe por quanto pegou e por quanto vendeu (" + p.nome + ").", "erro"); return; }
     if (!forma) { msg("msgProdutos", "Escolha como o cliente pagou (" + p.nome + ") antes de vender.", "erro"); return; }
     var erroCliente = cli.validar();
     if (erroCliente) { msg("msgProdutos", erroCliente, "erro"); return; }
+    var erroData = data.validar();
+    if (erroData) { msg("msgProdutos", erroData, "erro"); return; }
     ocupado(botao, cli.resolver().then(function (c) {
       var corpo = { acao: "vender", id: p.id, quantidade: 1, forma_pagamento: forma, custo: pegou, preco: vendeu };
       if (c) corpo.clienteId = c.id;
+      if (data.valor()) corpo.dia = data.valor();
       return apiProdutos(corpo);
     })).then(function (r) {
-      msg("msgProdutos", "Venda de " + p.nome + (r.cliente ? " para " + r.cliente : "") + " registrada." + (r.lucro != null ? " " + textoLucro(r.lucro) + "." : ""), "ok");
+      msg("msgProdutos", "Venda de " + p.nome + (r.cliente ? " para " + r.cliente : "") + " registrada." + notaDoDia(r) + (r.lucro != null ? " " + textoLucro(r.lucro) + "." : ""), "ok");
       carregar();
     }).catch(function (err) { msg("msgProdutos", err.message, "erro"); });
   }
@@ -592,6 +599,23 @@ button.perigo{color:var(--erro)}
     }
     return { label: cliente.label, input: cliente.input, sugestoes: sugestoes, novoBox: novoBox, estado: estado, validar: validar, resolver: resolver, travar: function (sim) { cliente.input.disabled = zap.input.disabled = sim; } };
   }
+  // Data da venda (pedido do Tiago, 03/12): começa em hoje. Para registrar uma venda que foi de outro dia (por exemplo, uma
+  // prótese que ficou marcada como serviço) escolhe a data, até 60 dias atrás (a mesma regra do servidor). O dinheiro entra no caixa e
+  // no Financeiro daquele dia; se o caixa dele já fechou, o servidor pede para reabrir antes (aba Caixa).
+  // Devolve: label/input, validar() (texto do erro ou "") e valor() ("" quando é hoje: aí o servidor nem recebe a data).
+  var DIAS_PARA_TRAS = 60;
+  function campoData() {
+    var maisAntiga = new Date(Date.parse(hoje + "T00:00:00Z") - DIAS_PARA_TRAS * 864e5).toISOString().slice(0, 10);
+    var d = campo("Data da venda", hoje, { type: "date", min: maisAntiga, max: hoje });
+    return {
+      label: d.label,
+      input: d.input,
+      validar: function () { var v = d.input.value; return !v || v > hoje || v < maisAntiga ? "Escolha a data da venda: hoje ou até " + DIAS_PARA_TRAS + " dias atrás." : ""; },
+      valor: function () { return d.input.value === hoje ? "" : d.input.value; },
+    };
+  }
+  // " Data da venda: 01/12." quando a venda ficou em outro dia (o dia vem do servidor: é o que o banco gravou)
+  function notaDoDia(r) { return r.dia && r.dia !== hoje ? " Data da venda: " + dataBr(r.dia) + "." : ""; }
   function desenharProdutoVariavel(item, p) {
     item.appendChild(el("span", "note", "Custo e preço mudam a cada venda: você diz por quanto pegou e por quanto vendeu. Não usa estoque."));
     var pegou = campo("Pegou por (custo) R$", "", { inputmode: "decimal", maxlength: "12", placeholder: "0,00" });
@@ -599,15 +623,16 @@ button.perigo{color:var(--erro)}
     var forma = el("select"); forma.setAttribute("aria-label", "Forma de pagamento de " + p.nome);
     [["", "Pagou como?"]].concat(FORMAS).forEach(function (f) { var o = el("option", null, f[1]); o.value = f[0]; forma.appendChild(o); });
     var cli = campoCliente();
+    var data = campoData();
     var vender = el("button", "main", "Vender"); vender.type = "button";
-    vender.onclick = function () { venderVariavel(p, vender, pegou.input.value, vendeu.input.value, forma.value, cli); };
-    pegou.input.disabled = vendeu.input.disabled = forma.disabled = vender.disabled = !p.ativo;
+    vender.onclick = function () { venderVariavel(p, vender, pegou.input.value, vendeu.input.value, forma.value, cli, data); };
+    pegou.input.disabled = vendeu.input.disabled = forma.disabled = vender.disabled = data.input.disabled = !p.ativo;
     cli.travar(!p.ativo);
     var linha = el("div", "linha estoque");
     // As sugestões de cliente (e o WhatsApp do cliente novo) ficam logo abaixo da caixa dele, uma linha inteira, antes da forma de pagamento e do botão
     cli.sugestoes.style.flex = "1 1 100%";
     cli.novoBox.style.flex = "1 1 100%";
-    [pegou.label, vendeu.label, cli.label, cli.sugestoes, cli.novoBox, forma, vender].forEach(function (x) { linha.appendChild(x); });
+    [pegou.label, vendeu.label, cli.label, cli.sugestoes, cli.novoBox, data.label, forma, vender].forEach(function (x) { linha.appendChild(x); });
     item.appendChild(linha);
     var acoes = el("div", "linha"); botoesAtivarApagar(p).forEach(function (x) { acoes.appendChild(x); });
     item.appendChild(acoes);
@@ -661,10 +686,12 @@ button.perigo{color:var(--erro)}
       // Cliente da venda (opcional): fica acima da linha da venda, para escolher antes de tocar em "Vender 1"
       var cli = campoCliente();
       cli.travar(!p.ativo);
+      var data = campoData();
+      data.input.disabled = !p.ativo;
       var linhaCliente = el("div", "linha");
       cli.sugestoes.style.flex = "1 1 100%";
       cli.novoBox.style.flex = "1 1 100%";
-      [cli.label, cli.sugestoes, cli.novoBox].forEach(function (x) { linhaCliente.appendChild(x); });
+      [cli.label, cli.sugestoes, cli.novoBox, data.label].forEach(function (x) { linhaCliente.appendChild(x); });
       item.appendChild(linhaCliente);
       var linha = el("div", "linha estoque");
       var menos = el("button", null, "−"); menos.type = "button"; menos.setAttribute("aria-label", "Tirar 1 de " + p.nome + " sem venda");
@@ -675,7 +702,7 @@ button.perigo{color:var(--erro)}
       [["", "Pagou como?"], ["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"]].forEach(function (f) { var o = el("option", null, f[1]); o.value = f[0]; forma.appendChild(o); });
       menos.onclick = function () { mexer(p, -1, menos); };
       mais.onclick = function () { mexer(p, 1, mais); };
-      vender.onclick = function () { venderUm(p, vender, forma.value, cli); };
+      vender.onclick = function () { venderUm(p, vender, forma.value, cli, data); };
       vender.disabled = forma.disabled = !p.ativo;
       [menos, qtd, mais, forma, vender].forEach(function (x) { linha.appendChild(x); });
       item.appendChild(linha);

@@ -316,17 +316,32 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           cli = D.clientesPrev.find((x) => x.id === b.clienteId);
           if (!cli) return json(res, 404, { message: "Cliente não encontrado." });
         }
-        const compra = (preco, n) => { if (cli) comprasPrev.push({ id: "cp" + D.seq++, cliente_id: cli.id, dia: hoje, produto: p.nome, unidades: n, valor: Math.round(preco * n * 100) / 100, forma: b.forma_pagamento || null }); };
+        // Data da venda (fase 47): só o dono, hoje ou até 60 dias atrás (igual ao servidor); sem data, hoje
+        let diaVenda = hoje;
+        if (b.acao === "vender" && b.dia) {
+          if (D.papel === "barbeiro") return json(res, 403, { message: "Só o dono registra a venda de outro dia." });
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(b.dia) || b.dia > hoje) return json(res, 400, { message: "A data da venda não pode ser depois de hoje." });
+          if (b.dia < somaDias(hoje, -60)) return json(res, 400, { message: "A venda pode ser de hoje ou de até 60 dias atrás." });
+          diaVenda = b.dia;
+        }
+        const compra = (preco, n) => { if (cli) comprasPrev.push({ id: "cp" + D.seq++, cliente_id: cli.id, dia: diaVenda, produto: p.nome, unidades: n, valor: Math.round(preco * n * 100) / 100, forma: b.forma_pagamento || null }); };
         if (b.acao === "estoque") { if (p.variavel) return json(res, 409, { message: p.nome + " não usa estoque: o custo e o preço são informados a cada venda." }); p.estoque += Number(b.quantidade) || 0; return json(res, 200, { estoque: p.estoque, baixo: baixo(p) }); }
         if (b.acao === "vender" && p.variavel) {
           // Igual ao servidor: "Pegou por" (custo) e "Vendeu por" (preço) são obrigatórios; sem estoque; abaixo do custo pode
           const custo = valorPrevia(b.custo, null), preco = valorPrevia(b.preco, null);
           if (custo == null || preco == null || Number.isNaN(custo) || Number.isNaN(preco)) return json(res, 400, { message: "Informe por quanto você pegou e por quanto vendeu, um valor de 0 a 100.000." });
-          vendasVariaveisPrev.push({ id: "pv" + D.seq++, produto_id: p.id, dia: hoje, criado_em: new Date().toISOString(), quantidade: -1, preco_unit: preco, custo_unit: custo, forma_pagamento: b.forma_pagamento || null, cliente_id: cli ? cli.id : null });
+          vendasVariaveisPrev.push({ id: "pv" + D.seq++, produto_id: p.id, dia: diaVenda, criado_em: new Date().toISOString(), quantidade: -1, preco_unit: preco, custo_unit: custo, forma_pagamento: b.forma_pagamento || null, cliente_id: cli ? cli.id : null });
           compra(preco, 1);
-          return json(res, 201, { estoque: 0, baixo: false, semEstoque: false, ...(D.papel === "barbeiro" ? {} : { lucro: Math.round((preco - custo) * 100) / 100 }), ...(cli ? { cliente: cli.nome } : {}) });
+          return json(res, 201, { estoque: 0, baixo: false, semEstoque: false, ...(D.papel === "barbeiro" ? {} : { lucro: Math.round((preco - custo) * 100) / 100 }), dia: diaVenda, ...(cli ? { cliente: cli.nome } : {}) });
         }
-        if (b.acao === "vender") { const n = Number(b.quantidade) || 1; p.estoque -= n; for (let i = 0; i < n; i++) vendasPrev.push(p.preco); compra(p.preco, n); return json(res, 201, { estoque: p.estoque, baixo: baixo(p), ...(cli ? { cliente: cli.nome } : {}) }); }
+        if (b.acao === "vender") {
+          const n = Number(b.quantidade) || 1;
+          p.estoque -= n;
+          // O "hoje" da tela só conta o que foi vendido hoje; venda de outro dia entra na ficha do cliente e no estoque
+          if (diaVenda === hoje) for (let i = 0; i < n; i++) vendasPrev.push(p.preco);
+          compra(p.preco, n);
+          return json(res, 201, { estoque: p.estoque, baixo: baixo(p), dia: diaVenda, ...(cli ? { cliente: cli.nome } : {}) });
+        }
         if (b.acao === "editar") { if (b.ativo !== undefined) p.ativo = b.ativo; if (b.preco !== undefined) p.preco = Number(String(b.preco).replace(",", ".")); if (b.custo !== undefined) p.custo = Number(String(b.custo).replace(",", ".")) || null; if (b.minimo !== undefined) p.minimo = Number(b.minimo); return json(res, 200, { ok: true }); }
         return json(res, 400, { message: "Ação desconhecida." });
       }

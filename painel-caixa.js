@@ -229,14 +229,14 @@
       ]),
       c.observacao ? h("p", { class: "nota p", texto: "Observação: " + c.observacao }) : null,
     ];
-    if (ehHoje) {
-      var re = h("button", { type: "button", class: "botao" }, "Reabrir o caixa");
-      re.onclick = function () {
-        P.confirmar("Reabrir o caixa?", "O fechamento é desfeito: dá para registrar retiradas de novo e fechar outra vez.", "Reabrir")
-          .then(function (ok) { if (ok) enviar({ acao: "reabrir" }, "Caixa reaberto."); });
-      };
-      filhos.push(h("div", { class: "linha" }, re));
-    }
+    // Reabrir vale também para um dia que já passou (pedido do Tiago, 03/12): é o caminho para registrar uma venda esquecida ou
+    // corrigir aquele dia. O fechamento é desfeito e o caixa do dia volta a ficar aberto até fechar de novo.
+    var re = h("button", { type: "button", class: "botao" }, "Reabrir o caixa");
+    re.onclick = function () {
+      P.confirmar(ehHoje ? "Reabrir o caixa?" : "Reabrir o caixa de " + P.dataBr(j.dia) + "?", "O fechamento é desfeito: dá para registrar vendas e retiradas" + (ehHoje ? "" : " desse dia") + " de novo e fechar outra vez.", "Reabrir")
+        .then(function (ok) { if (ok) enviar({ acao: "reabrir" }, "Caixa reaberto."); });
+    };
+    filhos.push(h("div", { class: "linha" }, re));
     P.trocar(el.principal, filhos);
   }
 

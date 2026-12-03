@@ -107,7 +107,7 @@ test("a carteira continua só do dono: o barbeiro não lê o consumo nem a lista
 test("telas: o Financeiro tem o Cliente (opcional) em todo produto, e a lista, a ficha e a planilha mostram serviços e produtos", () => {
   const fin = ler("financeiro.html");
   assert.ok((fin.match(/campoCliente\(\)/g) || []).length >= 3, "a caixa do cliente (definição, produto de preço fixo e produto de preço variável)");
-  for (const t of ["+ Cadastrar cliente novo", "WhatsApp do cliente novo (opcional)", 'acao: "salvar"', "Desistir do cliente novo", "cli.validar()", "cli.resolver()", "venderUm(p, vender, forma.value, cli)", "venderVariavel(p, vender, pegou.input.value, vendeu.input.value, forma.value, cli)"]) assert.ok(fin.includes(t), "financeiro.html: " + t);
+  for (const t of ["+ Cadastrar cliente novo", "WhatsApp do cliente novo (opcional)", 'acao: "salvar"', "Desistir do cliente novo", "cli.validar()", "cli.resolver()", "venderUm(p, vender, forma.value, cli, data)", "venderVariavel(p, vender, pegou.input.value, vendeu.input.value, forma.value, cli, data)"]) assert.ok(fin.includes(t), "financeiro.html: " + t);
   assert.ok(fin.includes("Escolha o cliente na lista, ou apague o nome para vender sem cliente."), "nome digitado sem escolher não some em silêncio");
   const lis = ler("painel-clientes.js");
   assert.ok(lis.includes("function linhaConsumo(c)") && lis.includes('"Gastou "') && lis.includes("serviços ") && lis.includes(" + produtos "), "o cartão do cliente mostra o gasto separado");

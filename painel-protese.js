@@ -58,6 +58,11 @@
       .then(function (j) { vendas = j; mesVendas = j.mes === j.atual ? "" : j.mes; desenharVendas(); })
       .catch(function () { el.vendas.hidden = true; });
   }
+  // Depois de vender: mostra o mês da venda. Venda com data de outro mês (fase 47) não apareceria no mês que está na tela.
+  function depoisDeVender(x) {
+    if (x && /^\d{4}-\d{2}/.test(x.dia || "")) mesVendas = x.dia.slice(0, 7);
+    return carregarVendas();
+  }
   function linhaVenda(v, varios) {
     var det = [];
     if (v.unidades > 1) det.push(v.unidades + " peças");
@@ -78,7 +83,7 @@
     if (el.vendas.hidden) return;
     var t = j.totais;
     var vender = h("button", { type: "button", class: "botao p principal" }, [P.icone("dinheiro"), "Vender prótese"]);
-    vender.onclick = function () { P.venderProduto(op.ctx, { soVariaveis: true, titulo: "Vender prótese", aoVender: carregarVendas }); };
+    vender.onclick = function () { P.venderProduto(op.ctx, { soVariaveis: true, titulo: "Vender prótese", aoVender: depoisDeVender }); };
     var ant = h("button", { type: "button", class: "icone", "aria-label": "Mês anterior" }, P.icone("seta_esq"));
     var prox = h("button", { type: "button", class: "icone", "aria-label": "Próximo mês" }, P.icone("seta_dir"));
     prox.disabled = j.mes >= j.atual;

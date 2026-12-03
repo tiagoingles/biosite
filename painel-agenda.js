@@ -147,6 +147,11 @@
       var sel = h("select", { "aria-label": "Produto" }, ativos.map(function (p) { return h("option", { value: p.id, texto: p.nome + (p.variavel ? " · preço variável" :" · " + P.brl(p.preco) + (p.estoque <= 0 ? " · sem estoque" : " · " + p.estoque + " em estoque")) }); }));
       var qtd = h("input", { type: "number", min: "1", max: "100", step: "1", value: "1", inputmode: "numeric" });
       var forma = h("select", { "aria-label": "Forma de pagamento" }, [h("option", { value: "", texto: "Escolha" })].concat(P.FORMAS.map(function (f) { return h("option", { value: f[0], texto: f[1] }); })));
+      // Data da venda (fase 47, pedido do Tiago, 03/12): só o dono. Começa em hoje; para registrar uma venda que foi de outro dia (por
+      // exemplo, uma prótese que ficou marcada como serviço) escolhe a data, até 60 dias atrás (a mesma regra do servidor). O dinheiro
+      // entra no caixa e no Financeiro daquele dia; se o caixa dele já fechou, o servidor pede para reabrir antes.
+      var maisAntiga = P.somaDias(P.hoje(), -60);
+      var dataVenda = h("input", { type: "date", value: P.hoje(), min: maisAntiga, max: P.hoje(), "aria-label": "Data da venda" });
       // Produto de preço variável (a peça da prótese): sem estoque e sem preço fixo. A cada venda a pessoa diz por quanto
       // pegou (custo) e por quanto vendeu; as duas caixas começam vazias de propósito. A venda é de uma peça por vez.
       var pegou = h("input", { type: "text", inputmode: "decimal", maxlength: "12", placeholder: "0,00", autocomplete: "off", "aria-label": "Pegou por, em reais" });
@@ -231,6 +236,7 @@
             if (cliNovo && tel && (tel.length < 10 || tel.length > 13)) return "Confira o WhatsApp: DDD e número.";
             if (!cliNovo && nomeCli && !cliEscolhido) return "Escolha o cliente na lista, ou apague o nome para vender sem cliente.";
           }
+          if (ctx.dono && (!dataVenda.value || dataVenda.value > P.hoje() || dataVenda.value < maisAntiga)) return "Escolha a data da venda: hoje ou até 60 dias atrás.";
           return forma.value ? "" : "Escolha a forma de pagamento.";
         },
         conteudo: h("div", { class: "grade" }, [
@@ -242,6 +248,8 @@
           ctx.dono ? sugestoes : null,
           ctx.dono ? novoBox : null,
           h("label", { class: "campo" }, ["Forma de pagamento", forma]),
+          ctx.dono ? h("label", { class: "campo" }, ["Data da venda", dataVenda]) : null,
+          ctx.dono ? h("p", { class: "nota p", texto: "Deixe hoje, a não ser que a venda tenha sido em outro dia: aí o dinheiro entra no caixa e no Financeiro daquele dia." }) : null,
           // Os números de hoje: a prótese fica separada dos demais produtos (só o dono vê o que foi da prótese)
           !opcoes.soVariaveis && j.hoje && j.hoje.unidades ? h("p", { class: "nota p", texto: "Hoje: " + j.hoje.unidades + " vendido(s), " + P.brl(j.hoje.bruto) + "." }) : null,
           j.hojeProtese && j.hojeProtese.unidades ? h("p", { class: "nota p", texto: (opcoes.soVariaveis ? "Hoje: " : "Prótese hoje: ") + j.hojeProtese.unidades + " vendida(s), " + P.brl(j.hojeProtese.vendido) + "." }) : null,
@@ -253,11 +261,12 @@
         var corpo = { acao: "vender", id: sel.value, quantidade: p && p.variavel ? 1 : Number(qtd.value) || 1, forma_pagamento: forma.value };
         if (p && p.variavel) { corpo.custo = pegou.value.trim(); corpo.preco = vendeu.value.trim(); }
         if (cliEscolhido) corpo.clienteId = cliEscolhido.id;
+        if (ctx.dono && dataVenda.value && dataVenda.value !== P.hoje()) corpo.dia = dataVenda.value;
         var paraQuem = ctx.dono ? (cliNovo ? cliente.value.trim() : cliEscolhido ? cliEscolhido.nome : "") : "";
         var vender = function () {
           P.api("/api/equipe?area=produtos", { corpo: corpo }).then(function (x) {
             var lucro = x.lucro == null ? "" : (x.lucro >= 0 ? " Lucro de " : " Prejuízo de ") + P.brl(Math.abs(x.lucro)) + ".";
-            P.toast("Venda registrada" + (p ? ": " + p.nome : "") + (paraQuem ? " para " + paraQuem + (cliNovo ? " (cliente novo)" : "") : "") + "." + lucro + (x.baixo ? (ctx.dono ? " Estoque baixo: hora de repor." : " Estoque baixo: avise o dono.") : ""), "ok");
+            P.toast("Venda registrada" + (p ? ": " + p.nome : "") + (paraQuem ? " para " + paraQuem + (cliNovo ? " (cliente novo)" : "") : "") + "." + (x.dia && x.dia !== P.hoje() ? " Data da venda: " + P.dataBr(x.dia) + "." : "") + lucro + (x.baixo ? (ctx.dono ? " Estoque baixo: hora de repor." : " Estoque baixo: avise o dono.") : ""), "ok");
             if (ctx.recarregar) ctx.recarregar();
             if (opcoes.aoVender) opcoes.aoVender(x);
           }).catch(function (e) { P.toast(e.message, "erro"); });

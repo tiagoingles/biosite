@@ -2,11 +2,14 @@
 // Abre o dia com o troco da gaveta, registra retiradas (despesa, vale de barbeiro, retirada do dono, guardar)
 // e reforços, e fecha contando a gaveta: mostra se bateu e pergunta quanto fica de troco para o próximo dia.
 // O Financeiro usa esses registros: despesa sai do lucro, vale aparece na comissão, sobra ou falta entra no lucro.
+// Também mostra o resultado do dia (de onde veio cada receita, cada custo e o lucro) e o dia a dia do mês com faturamento,
+// custo e lucro de cada dia (pedido do Tiago, 03/12).
 (function () {
   "use strict";
   var P = window.Painel, h = P.h;
   var raiz = null, el = {}, dados = null, base = null;
   var dia = null; // null = hoje; outro dia = caixa que ficou aberto ou um fechamento antigo
+  var mes = null; // mês do "Dia a dia" (AAAA-MM); null = o mês do dia aberto
   // O painel passa o contexto da agenda (serviços, equipe): com ele, os atendimentos sem Realizado se resolvem aqui
   function configurar(op) { base = (op && op.ctx) || null; }
   // Contexto das janelas da agenda aberto a partir do caixa: depois de qualquer mudança, o caixa também recarrega
@@ -26,7 +29,7 @@
 
   function api(corpo) {
     if (corpo) return P.api("/api/equipe?area=caixa", { corpo: Object.assign({ dia: dia || undefined }, corpo) });
-    return P.api("/api/equipe?area=caixa" + (dia ? "&dia=" + dia : ""));
+    return P.api("/api/equipe?area=caixa" + (dia ? "&dia=" + dia : "") + (mes ? "&mes=" + mes : ""));
   }
   function r2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
   // "1.234,56", "100" ou "100,5" -> número; vazio -> null; inválido -> NaN (a mesma regra do servidor)
@@ -74,7 +77,9 @@
     el.conta = h("section", { class: "cartao", hidden: true });
     el.entradas = h("section", { class: "cartao", hidden: true });
     el.hist = h("section", { class: "cartao", hidden: true });
-    P.trocar(raiz, [el.avisos, el.kpis, h("div", { class: "coluna" }, [el.principal, el.movs]), h("div", { class: "coluna" }, [el.conta, el.entradas, el.hist])]);
+    el.resultado = h("section", { class: "cartao", hidden: true });
+    el.dias = h("section", { class: "cartao", hidden: true });
+    P.trocar(raiz, [el.avisos, el.kpis, h("div", { class: "coluna" }, [el.principal, el.resultado, el.movs]), h("div", { class: "coluna" }, [el.conta, el.entradas, el.dias, el.hist])]);
   }
 
   function carregar() {
@@ -99,14 +104,16 @@
     desenharConta(c, r);
     desenharEntradas(j, c);
     desenharMovimentos(j, c);
+    desenharResultado(j);
+    desenharDias(j);
     desenharHistorico(j);
   }
 
   function desenharAvisos(j, c, ehHoje) {
     var lista = [];
-    if (!ehHoje) lista.push(faixa("info", "Você está vendo o caixa de " + P.diaCurto(j.dia) + ".", "Voltar para hoje", function () { dia = null; carregar(); }));
+    if (!ehHoje) lista.push(faixa("info", "Você está vendo o caixa de " + P.diaCurto(j.dia) + ".", "Voltar para hoje", function () { dia = null; mes = null; carregar(); }));
     if (j.abertoAntes && j.abertoAntes !== j.dia) {
-      lista.push(faixa("alerta", "O caixa de " + P.diaCurto(j.abertoAntes) + " ficou aberto. Conte a gaveta e feche.", "Ver e fechar", function () { dia = j.abertoAntes; carregar(); }));
+      lista.push(faixa("alerta", "O caixa de " + P.diaCurto(j.abertoAntes) + " ficou aberto. Conte a gaveta e feche.", "Ver e fechar", function () { dia = j.abertoAntes; mes = null; carregar(); }));
     }
     if (c && !c.fechado_em && j.semRealizado && j.semRealizado.length) lista.push(cartaoSemRealizado(j));
     P.trocar(el.avisos, lista);
@@ -295,7 +302,7 @@
       h("h2", { texto: "Últimos fechamentos" }),
       h("div", { class: "lista" }, lista.map(function (x) {
         var ver = h("button", { type: "button", class: "botao p", texto: "Ver" });
-        ver.onclick = function () { dia = x.dia === j.hoje ? null : x.dia; carregar(); window.scrollTo(0, 0); };
+        ver.onclick = function () { dia = x.dia === j.hoje ? null : x.dia; mes = null; carregar(); window.scrollTo(0, 0); };
         var info = [x.total != null ? "entrou " + P.brl(x.total) : "", x.ficaTroco != null ? "ficou " + P.brl(x.ficaTroco) + " de troco" : ""].filter(Boolean).join(" · ");
         return h("div", { class: "cx-mov" }, [
           h("div", { class: "cresce" }, [h("b", { texto: P.diaCurto(x.dia) }), info ? h("small", { texto: info }) : null]),
@@ -303,6 +310,76 @@
           ver,
         ]);
       })),
+    ]);
+  }
+
+  // ---------- resultado do dia e dia a dia do mês (pedido do Tiago, 03/12) ----------
+  // A conta é a do Financeiro (lib/financeiro-calculo.js): Pix e cartão entram no faturamento, o gasto fixo entra como o valor
+  // do mês dividido por 30 e a sobra ou a falta do fechamento entra no lucro. A gaveta é outra conta, só do dinheiro.
+  var QTD = { servicos: ["atendimento", "atendimentos"], clube: ["mensalidade", "mensalidades"], produtos: ["unidade", "unidades"], protese: ["peça", "peças"] };
+  var SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  function plural(n, um, varios) { return n + " " + (n === 1 ? um : varios); }
+  // 1.554,00 (a tabela avisa que os valores são em reais)
+  function numBr(n) { return Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function diaMes(iso) { return SEMANA[new Date(iso + "T12:00:00Z").getUTCDay()] + " " + iso.slice(8, 10) + "/" + iso.slice(5, 7); }
+  function nomeDoMes(m) {
+    var p = m.split("-");
+    var t = new Date(Date.UTC(+p[0], +p[1] - 1, 15)).toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function mesVizinho(m, passo) { var p = m.split("-"); return new Date(Date.UTC(+p[0], +p[1] - 1 + passo, 1)).toISOString().slice(0, 7); }
+
+  // De onde veio cada receita, cada custo e o lucro do dia. Linha zerada não aparece (menos Serviços).
+  function desenharResultado(j) {
+    var r = j.resultado;
+    el.resultado.hidden = !r;
+    if (!r) return;
+    var receitas = r.receitas.filter(function (x) { return x.valor || x.chave === "servicos"; }).map(function (x) {
+      var q = QTD[x.chave] && x.qtd ? " (" + plural(x.qtd, QTD[x.chave][0], QTD[x.chave][1]) + ")" : "";
+      return linha(x.rotulo + q, x.valor);
+    });
+    var custos = r.custos.filter(function (x) { return x.valor; }).map(function (x) { return linha(x.rotulo, x.valor); });
+    var linhas = [h("span", { class: "cx-sub", texto: "Receitas" })].concat(receitas, [linha("= Faturamento", r.faturamento, "total")]);
+    linhas.push(h("span", { class: "cx-sub", texto: "Custos" }));
+    linhas = linhas.concat(custos.length ? custos : [h("span", { class: "nota p", texto: "Nenhum custo neste dia." })], [linha("= Custo", r.custo, "total")]);
+    if (r.diferencaCaixa) linhas.push(linha(r.diferencaCaixa > 0 ? "+ Sobra no fechamento da gaveta" : "− Falta no fechamento da gaveta", Math.abs(r.diferencaCaixa)));
+    linhas.push(linha(r.lucro < 0 ? "= Prejuízo do dia" : "= Lucro do dia", Math.abs(r.lucro), "total " + (r.lucro < 0 ? "neg" : "pos")));
+    var notas = ["Pix e cartão entram no faturamento, mesmo sem passar pela gaveta.", "Gastos fixos: o valor do mês dividido por 30.", "É a mesma conta do Financeiro."];
+    if (j.pendentes) notas.unshift((j.pendentes === 1 ? "1 atendimento sem Realizado ainda não entra" : j.pendentes + " atendimentos sem Realizado ainda não entram") + " nesta conta.");
+    P.trocar(el.resultado, [
+      h("div", { class: "cartao-topo" }, [
+        h("h2", { texto: j.dia === j.hoje ? "Resultado de hoje" : "Resultado de " + P.dataBr(j.dia) }),
+        h("span", { class: "selo " + (r.lucro < 0 ? "selo-erro" : "selo-ok"), texto: (r.lucro < 0 ? "Prejuízo " : "Lucro ") + P.brl(Math.abs(r.lucro)) }),
+      ]),
+      h("div", { class: "cx-linhas" }, linhas),
+      h("p", { class: "nota p", texto: notas.join(" ") }),
+    ]);
+  }
+
+  // Faturamento, custo e lucro de cada dia do mês (o mais recente em cima) e o total. Tocar num dia abre o caixa dele.
+  function desenharDias(j) {
+    var m = j.diaADia;
+    el.dias.hidden = !m;
+    if (!m) return;
+    var mesHoje = j.hoje.slice(0, 7);
+    var ant = h("button", { type: "button", class: "botao mini", "aria-label": "Mês anterior", texto: "‹" });
+    ant.onclick = function () { mes = mesVizinho(m.mes, -1); P.acao(ant, carregar()); };
+    var prox = h("button", { type: "button", class: "botao mini", "aria-label": "Próximo mês", texto: "›", disabled: m.mes >= mesHoje });
+    prox.onclick = function () { var n = mesVizinho(m.mes, 1); mes = n >= mesHoje ? null : n; P.acao(prox, carregar()); };
+    function celulas(rotulo, x) {
+      return [h("span", { texto: rotulo }), h("span", { class: "num", texto: numBr(x.faturamento) }), h("span", { class: "num", texto: numBr(x.custo) }), h("span", { class: "num" + (x.lucro < 0 ? " neg" : ""), texto: numBr(x.lucro) })];
+    }
+    var linhas = m.dias.map(function (x) {
+      var b = h("button", { type: "button", class: "cx-dia" + (x.dia === j.dia ? " atual" : ""), "aria-label": "Ver o caixa de " + P.dataBr(x.dia) }, celulas(diaMes(x.dia), x));
+      b.onclick = function () { dia = x.dia === j.hoje ? null : x.dia; carregar(); window.scrollTo(0, 0); };
+      return b;
+    });
+    P.trocar(el.dias, [
+      h("div", { class: "cartao-topo" }, [h("h2", { texto: "Dia a dia" }), h("div", { class: "cx-mes" }, [ant, h("b", { texto: nomeDoMes(m.mes) }), prox])]),
+      h("div", { class: "cx-dias" }, [
+        h("div", { class: "cx-dia cab" }, [h("span", { texto: "Dia" }), h("span", { class: "num", texto: "Faturamento" }), h("span", { class: "num", texto: "Custo" }), h("span", { class: "num", texto: "Lucro" })]),
+      ].concat(linhas, [h("div", { class: "cx-dia tot" }, celulas("Total", m.total))])),
+      h("p", { class: "nota p", texto: "Valores em reais. Toque num dia para ver o caixa e o resultado dele. Dia sem movimento mostra só a parte dos gastos fixos." }),
     ]);
   }
 

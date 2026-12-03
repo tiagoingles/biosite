@@ -653,6 +653,20 @@ html.q-sem-rolagem, html.q-sem-rolagem body { overflow: hidden; }
 .cx-resultado { font-weight: 700; }
 .cx-resultado.ok { color: var(--ok); }
 .cx-resultado.alerta { color: var(--alerta); }
+/* Aba Caixa: resultado do dia (receitas por fonte, custos e lucro) e o dia a dia do mês */
+.cx-sub { margin-top: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--suave); }
+.cx-linhas > .cx-sub:first-child { margin-top: 0; }
+.cx-linha.pos b { color: var(--ok); }
+.cx-linha.neg b { color: var(--erro); }
+.cx-mes { display: flex; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
+.cx-dias { display: grid; gap: 4px; }
+.cx-dia { display: grid; grid-template-columns: minmax(68px, 1.1fr) repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; width: 100%; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 10px; background: var(--cartao-2); color: inherit; font: inherit; font-size: 13px; text-align: left; }
+button.cx-dia { cursor: pointer; }
+.cx-dia .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cx-dia .neg { color: var(--erro); }
+.cx-dia.cab { padding-block: 0; border-color: transparent; background: none; color: var(--suave); font-size: 12px; }
+.cx-dia.tot { background: none; font-weight: 800; }
+.cx-dia.atual { border-color: var(--acento); background: var(--acento-fundo); }
 /* Aba Prótese: vendas do mês (fase 45). Os três totais: dois lado a lado e o lucro embaixo, inteiro, no celular */
 .kpis.tres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .kpis.tres .kpi:last-child { grid-column: 1 / -1; }

@@ -237,7 +237,16 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           { dia: somaDias(hoje, -2), troco: 100, contado: 180, esperado: 185, fica: 100, entradas: { dinheiro: 120, pix: 150, debito: 50, credito: 45, sem: 0 }, por: { despesa: 35, vale: 0, dono: 0, guardar: 0 } },
         ];
         const historico = passados.map((x) => ({ dia: x.dia, contado: x.contado, esperado: x.esperado, diferenca: x.contado - x.esperado, ficaTroco: x.fica, total: x.entradas.dinheiro + x.entradas.pix + x.entradas.debito + x.entradas.credito }));
-        const comuns = { hoje, trocoSugerido: 100, profissionais: equipe, historico, abertoAntes: null };
+        // Resultado do dia e dia a dia do mês: a conta do servidor com as linhas fictícias do Financeiro
+        const { resultadosPorDia } = require("../lib/financeiro-calculo");
+        const { mesDoDiaADia, intervaloDoMes, diaADiaDe } = require("../lib/caixa");
+        const diaVisto = q.dia || hoje;
+        const mesVisto = mesDoDiaADia(q.mes, diaVisto, hoje);
+        const iv = intervaloDoMes(mesVisto, hoje);
+        const fin = D.financeiroPreviaDados();
+        const doMes = resultadosPorDia(iv.de, iv.ate, fin);
+        const resultado = doMes.find((x) => x.dia === diaVisto) || resultadosPorDia(diaVisto, diaVisto, fin)[0] || null;
+        const comuns = { hoje, trocoSugerido: 100, profissionais: equipe, historico, abertoAntes: null, resultado, diaADia: diaADiaDe(mesVisto, iv, doMes) };
         const antigo = q.dia && q.dia !== hoje ? passados.find((x) => x.dia === q.dia) : null;
         if (q.dia && q.dia !== hoje) {
           const caixa = antigo ? { id: "cx-" + antigo.dia, dia: antigo.dia, troco: antigo.troco, aberto_em: antigo.dia + "T11:05:00Z", fechado_em: antigo.dia + "T22:40:00Z", contado: antigo.contado, esperado: antigo.esperado, fica_troco: antigo.fica, observacao: antigo.por.despesa ? "Faltou o troco de um cliente." : "", resumo: { entradas: antigo.entradas, total: historico.find((x) => x.dia === antigo.dia).total, troco: antigo.troco, retiradas: antigo.por.despesa, retiradasPor: antigo.por, reforcos: 0, recolhido: antigo.contado - antigo.fica } } : null;

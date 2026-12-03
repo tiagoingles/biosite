@@ -169,7 +169,8 @@ function valorPrevia(v, padrao) { if (v == null || String(v).trim() === "") retu
 
 // Financeiro (prévia): 100 dias de atendimentos fictícios, gastos, insumos e as mensalidades do clube acima.
 // Usa a mesma conta do servidor (lib/financeiro-calculo.js).
-function financeiroPrevia() {
+// As linhas fictícias do Financeiro (a aba Caixa da prévia também faz com elas o resultado do dia e o dia a dia)
+function financeiroPreviaDados() {
   let s = 7;
   const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
   const precos = [{ id: "s1", nome: "Barba tradicional", preco: 25 }, { id: "s2", nome: "Corte degradê", preco: 40 }, { id: "s3", nome: "Corte social", preco: 35 }, { id: "s4", nome: "Corte + barba", preco: 60 }];
@@ -186,7 +187,7 @@ function financeiroPrevia() {
     // Assinantes do clube: perto de 1 atendimento a cada 3 dias, com a comissão fixa do plano
     if (rnd() < 0.35) lista.push({ id: `fc${i}`, dia, status: "realizado", valor: 0, comissao_pct: 40, comissao_valor: 15, clube_assinante_id: "a1", profissional_id: "b1", profissional: "Bruno", servico: "Corte degradê", simulado: false });
   }
-  const f = calcularFinanceiro(hoje, {
+  return {
     pedidos: lista,
     despesas: [{ id: "d1", descricao: "Aluguel do ponto", categoria: "aluguel", valor: 1800, ativo: true }, { id: "d2", descricao: "Luz e água", categoria: "contas", valor: 420, ativo: true }, { id: "d3", descricao: "Bio Site", categoria: "software", valor: 39.9, ativo: true }],
     insumos: [{ id: "i1", nome: "Pomada modeladora", unidade: "un", estoque_minimo: 5 }, { id: "i2", nome: "Lâmina descartável", unidade: "cx", estoque_minimo: 2 }],
@@ -213,7 +214,10 @@ function financeiroPrevia() {
       { id: "c1", dia: somaDias(hoje, -2), contado: 180, esperado: 185 },
       { id: "c2", dia: somaDias(hoje, -1), contado: 230, esperado: 230 },
     ],
-  });
+  };
+}
+function financeiroPrevia() {
+  const f = calcularFinanceiro(hoje, financeiroPreviaDados());
   // Para quem foi cada venda de preço variável (fase 44): o servidor busca o nome na carteira, aqui vem da carteira da prévia
   f.variaveis.vendas.forEach((v) => { const c = clientesPrev.find((x) => x.id === v.clienteId); v.cliente = c ? c.nome : ""; });
   return f;
@@ -398,7 +402,7 @@ equipeGestao.forEach((p) => {
   if (horarioEst[p.id]) Object.defineProperties(p, { agendaSempre: { get: () => horarioEst[p.id].sempre, enumerable: true }, publicadoAte: { get: () => publicadoAtePrev(p.id), enumerable: true }, temPadrao: { get: () => padroesPrev.has(p.id), set: () => {}, enumerable: true } });
 });
 
-module.exports = { modoAgenda: "semana", aplicarHorarioPrev, voltarAoPadraoPrev, pararPrev, coberturaPrev, padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, consumoPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, formPrev, produtosPrev, vendasPrev, vendasVariaveisPrev, comprasPrev, protesePrev, leads, painel, semana };
+module.exports = { modoAgenda: "semana", aplicarHorarioPrev, voltarAoPadraoPrev, pararPrev, coberturaPrev, padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, consumoPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, financeiroPreviaDados, formPrev, produtosPrev, vendasPrev, vendasVariaveisPrev, comprasPrev, protesePrev, leads, painel, semana };
 Object.defineProperty(module.exports, "papel", { get: () => papel, set: (v) => { papel = v; }, enumerable: true });
 Object.defineProperty(module.exports, "googleAtivo", { get: () => googleAtivo, set: (v) => { googleAtivo = v; }, enumerable: true });
 Object.defineProperty(module.exports, "seq", { get: () => seq, set: (v) => { seq = v; }, enumerable: true });

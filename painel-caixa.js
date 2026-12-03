@@ -96,7 +96,7 @@
       kpi(ehHoje ? "Entrou hoje" : "Entrou em " + P.dataBr(j.dia), P.brl(r.total), "atendimentos e produtos"),
       kpi("Dinheiro", P.brl(r.entradas.dinheiro), "vai para a gaveta"),
       kpi("Pix", P.brl(r.entradas.pix), "direto na conta"),
-      kpi("Cartão", P.brl(r2(r.entradas.debito + r.entradas.credito)), "débito e crédito"),
+      kpi("Cartão", P.brl(r2(r.entradas.debito + r.entradas.credito + (r.entradas.parcelado || 0))), "débito e crédito"),
     ]);
     if (!c) desenharSemCaixa(j, ehHoje);
     else if (c.fechado_em) desenharFechado(j, c, ehHoje);
@@ -257,7 +257,7 @@
     if (r.retiradasPor) Object.keys(NA_CONTA).forEach(function (k) { if (r.retiradasPor[k]) linhas.push(linha("− " + NA_CONTA[k], r.retiradasPor[k])); });
     else if (r.retiradas) linhas.push(linha("− Retiradas", r.retiradas));
     linhas.push(linha("= Deve ter na gaveta", esperado, "total"));
-    var fora = [["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["sem", "Sem forma informada"]]
+    var fora = [["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["parcelado", "Crédito parcelado"], ["sem", "Sem forma informada"]]
       .filter(function (f) { return r.entradas[f[0]]; })
       .map(function (f) { return f[1] + " " + P.brl(r.entradas[f[0]]); });
     P.trocar(el.conta, [
@@ -346,6 +346,11 @@
     linhas.push(linha(r.lucro < 0 ? "= Prejuízo do dia" : "= Lucro do dia", Math.abs(r.lucro), "total " + (r.lucro < 0 ? "neg" : "pos")));
     var notas = ["Pix e cartão entram no faturamento, mesmo sem passar pela gaveta.", "Gastos fixos: o valor do mês dividido por 30.", "É a mesma conta do Financeiro."];
     if (j.pendentes) notas.unshift((j.pendentes === 1 ? "1 atendimento sem Realizado ainda não entra" : j.pendentes + " atendimentos sem Realizado ainda não entram") + " nesta conta.");
+    // Taxa da maquininha (opcional): o que já foi informado e o botão para informar ou mudar
+    var t = j.taxas || {};
+    var informadas = TAXAS.filter(function (f) { return t[f[0]] != null; }).map(function (f) { return f[2] + " " + pctBr(t[f[0]]) + "%"; });
+    var bt = h("button", { type: "button", class: "botao p", texto: informadas.length ? "Mudar taxas" : "Informar taxas" });
+    bt.onclick = function () { taxasDaMaquininha(t); };
     P.trocar(el.resultado, [
       h("div", { class: "cartao-topo" }, [
         h("h2", { texto: j.dia === j.hoje ? "Resultado de hoje" : "Resultado de " + P.dataBr(j.dia) }),
@@ -353,7 +358,41 @@
       ]),
       h("div", { class: "cx-linhas" }, linhas),
       h("p", { class: "nota p", texto: notas.join(" ") }),
+      h("div", { class: "cx-taxas" }, [h("span", { class: "nota p", texto: "Taxa da maquininha: " + (informadas.length ? informadas.join(" · ") : "não informada (opcional)") + "." }), bt]),
     ]);
+  }
+
+  // Taxa da maquininha (opcional; pedido do Tiago, 03/12): a % de cada operação. Ela entra como custo no resultado do dia e
+  // no Financeiro; a conta da gaveta não muda. Campo vazio = sem taxa naquela operação.
+  var TAXAS = [["debito", "Débito (%)", "débito", "1,99"], ["credito", "Crédito à vista (%)", "crédito", "4,99"], ["parcelado", "Crédito parcelado (%)", "parcelado", "9,90"]];
+  // 5 → "5"; 9.9 → "9,90" (como no extrato da maquininha)
+  function pctBr(n) { n = Number(n); return (Number.isInteger(n) ? String(n) : n.toFixed(2)).replace(".", ","); }
+  function taxasDaMaquininha(t) {
+    var campos = TAXAS.map(function (f) {
+      var c = campoValor(f[1], t[f[0]] == null ? "" : pctBr(t[f[0]]));
+      c.input.placeholder = "Ex.: " + f[3];
+      c.input.maxLength = 5;
+      return { chave: f[0], campo: c };
+    });
+    P.janela({
+      titulo: "Taxas da maquininha",
+      conteudo: h("div", { class: "grade" }, [
+        h("p", { class: "nota p", texto: "Opcional. Informe quanto a maquininha cobra em cada operação: a taxa entra como custo no resultado do dia e no Financeiro. Deixe em branco o que não quiser usar." }),
+      ].concat(campos.map(function (x) { return x.campo.label; }))),
+      acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Salvar taxas", classe: "principal", valor: "ok" }],
+      validar: function () {
+        for (var i = 0; i < campos.length; i++) {
+          var n = numero(campos[i].campo.input.value);
+          if (n !== null && (isNaN(n) || n > 30)) return "Taxa inválida: use um número de 0 a 30. Ex.: 4,99";
+        }
+        return "";
+      },
+    }).then(function (r) {
+      if (r.valor !== "ok") return;
+      var corpo = { acao: "taxas" };
+      campos.forEach(function (x) { corpo[x.chave] = x.campo.input.value.trim(); });
+      enviar(corpo, "Taxas da maquininha salvas.");
+    });
   }
 
   // Faturamento, custo e lucro de cada dia do mês (o mais recente em cima) e o total. Tocar num dia abre o caixa dele.
@@ -440,10 +479,10 @@
     var recolhe = h("p", { class: "nota p" });
     var ficaMexido = false;
     // Pix e cartão não passam pela gaveta: ficam à parte, para ninguém somar no dinheiro contado
-    var fora = [["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["sem", "Sem forma informada"]]
+    var fora = [["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["parcelado", "Crédito parcelado"], ["sem", "Sem forma informada"]]
       .filter(function (f) { return dados.entradas[f[0]]; })
       .map(function (f) { return f[1] + " " + P.brl(dados.entradas[f[0]]); });
-    var foraTotal = r2(dados.entradas.pix + dados.entradas.debito + dados.entradas.credito);
+    var foraTotal = r2(dados.entradas.pix + dados.entradas.debito + dados.entradas.credito + (dados.entradas.parcelado || 0));
     function atualizar() {
       var c = numero(contado.input.value), f = numero(fica.input.value);
       var contou = c !== null && !isNaN(c);

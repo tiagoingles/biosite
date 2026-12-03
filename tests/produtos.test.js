@@ -182,7 +182,7 @@ test("financeiro por forma de pagamento: atendimentos e produtos somados por for
     ],
     vendasProdutos: [{ id: "v", quantidade: -2, preco_unit: "35.00", custo_unit: "18.00", forma_pagamento: "debito", dia: hoje }],
   });
-  assert.deepEqual(r.resumo.dia.porForma, { dinheiro: 30, pix: 40, debito: 70, credito: 0, sem: 25 }, "não realizado não entra");
+  assert.deepEqual(r.resumo.dia.porForma, { dinheiro: 30, pix: 40, debito: 70, credito: 0, parcelado: 0, sem: 25 }, "não realizado não entra");
 });
 
 // Fase 43 (pedido do Tiago, 02/12): produto de preço variável, a peça da prótese. O custo e o preço mudam a cada compra e a
@@ -295,7 +295,7 @@ test("financeiro: venda de preço variável entra com o custo e o preço de cada
   assert.deepEqual([d.produtos, d.custoProdutos, d.lucroProdutos, d.lucro], [3270, 1486, 1784, 1784], "a peça (3.200 − 1.450) e a pomada (70 − 36)");
   const mes = f.resumo.mes;
   assert.deepEqual([mes.produtos, mes.custoProdutos, mes.lucroProdutos], [6070, 4486, 1584], "a venda abaixo do custo (2.800 − 3.000) desconta");
-  assert.deepEqual(d.porForma, { dinheiro: 70, pix: 3200, debito: 0, credito: 0, sem: 0 }, "a Caixa e as formas contam o valor vendido");
+  assert.deepEqual(d.porForma, { dinheiro: 70, pix: 3200, debito: 0, credito: 0, parcelado: 0, sem: 0 }, "a Caixa e as formas contam o valor vendido");
   assert.equal(f.temVariaveis, true);
   // Cada venda de preço variável, a mais recente primeiro; a pomada (preço fixo) não entra nessa lista
   assert.deepEqual(f.variaveis.vendas.map((v) => [v.dia, v.produto, v.pegouPor, v.vendeuPor, v.lucro, v.forma]), [

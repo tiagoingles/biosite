@@ -189,16 +189,20 @@
     return new Promise(function (resolve) {
       var d = h("dialog", { class: "dlg", "aria-label": opcoes.titulo || "" });
       var acoes = opcoes.acoes || [{ texto: "OK", classe: "principal", valor: "ok" }];
+      // O erro da validação aparece dentro da janela, junto dos botões: o aviso flutuante (toast) ficaria atrás da janela aberta
+      var erroEl = h("p", { class: "dlg-erro", role: "alert", hidden: true });
       var form = h("form", { method: "dialog", class: "dlg-corpo" }, [
         h("div", { class: "dlg-topo" }, [h("h2", { texto: opcoes.titulo || "" }), h("button", { type: "button", class: "icone", "aria-label": "Fechar", onclick: function () { d.close(""); } }, P.icone("x"))]),
         opcoes.conteudo || null,
-        h("div", { class: "dlg-acoes" }, acoes.map(function (a) { return h("button", { value: a.valor, class: "botao " + (a.classe || ""), texto: a.texto }); })),
+        h("div", { class: "dlg-acoes" }, [erroEl].concat(acoes.map(function (a) { return h("button", { value: a.valor, class: "botao " + (a.classe || ""), texto: a.texto }); }))),
       ]);
       form.addEventListener("submit", function (ev) {
         var v = ev.submitter ? ev.submitter.value : "ok";
         if (opcoes.validar && v && v !== "cancelar") {
           var erro = opcoes.validar(v, form);
-          if (erro) { ev.preventDefault(); P.toast(erro, "erro"); }
+          erroEl.textContent = erro || "";
+          erroEl.hidden = !erro;
+          if (erro) ev.preventDefault();
         }
       });
       d.appendChild(form);
@@ -227,7 +231,8 @@
       .then(function (ok) { if (ok) refazer(); else if (desistiu) desistiu(); });
   };
   // Forma de pagamento (fase 31): no atendimento realizado e na venda de produto
-  P.FORMAS = [["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"]];
+  // "parcelado" = crédito parcelado (fase 48): a maquininha cobra outra taxa, que o dono pode informar na aba Caixa
+  P.FORMAS = [["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["parcelado", "Crédito parcelado"]];
   P.formaNome = function (v) { var f = P.FORMAS.filter(function (x) { return x[0] === v; })[0]; return f ? f[1] : ""; };
   // Um toque na forma: resolve com ela, ou null se voltou.
   // opcoes.valor (no Realizado, pedido do Tiago em 02/12: o preço pode variar e quem atende informa): mostra o valor

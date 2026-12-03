@@ -220,6 +220,10 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           }
           if (b.acao === "apagar-movimento") { const i = caixaMovPrev.findIndex((m) => m.id === b.id); if (i > -1) caixaMovPrev.splice(i, 1); }
           if (b.acao === "reabrir") D.caixaPrev = { ...D.caixaPrev, fechado_em: null, contado: null, esperado: null, fica_troco: null, resumo: null };
+          if (b.acao === "taxas") {
+            const pct = (v) => { const t = String(v == null ? "" : v).replace("%", "").trim(); return t ? Number(t.replace(",", ".")) : null; };
+            D.taxasPrev = { debito: pct(b.debito), credito: pct(b.credito), parcelado: pct(b.parcelado) };
+          }
           if (b.acao === "fechar") {
             const c = calcularCaixa(D.caixaPrev, caixaMovPrev, doDia, []);
             const contado = num(b.contado);
@@ -246,7 +250,7 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         const fin = D.financeiroPreviaDados();
         const doMes = resultadosPorDia(iv.de, iv.ate, fin);
         const resultado = doMes.find((x) => x.dia === diaVisto) || resultadosPorDia(diaVisto, diaVisto, fin)[0] || null;
-        const comuns = { hoje, trocoSugerido: 100, profissionais: equipe, historico, abertoAntes: null, resultado, diaADia: diaADiaDe(mesVisto, iv, doMes) };
+        const comuns = { hoje, trocoSugerido: 100, profissionais: equipe, historico, abertoAntes: null, resultado, diaADia: diaADiaDe(mesVisto, iv, doMes), taxas: fin.taxas };
         const antigo = q.dia && q.dia !== hoje ? passados.find((x) => x.dia === q.dia) : null;
         if (q.dia && q.dia !== hoje) {
           const caixa = antigo ? { id: "cx-" + antigo.dia, dia: antigo.dia, troco: antigo.troco, aberto_em: antigo.dia + "T11:05:00Z", fechado_em: antigo.dia + "T22:40:00Z", contado: antigo.contado, esperado: antigo.esperado, fica_troco: antigo.fica, observacao: antigo.por.despesa ? "Faltou o troco de um cliente." : "", resumo: { entradas: antigo.entradas, total: historico.find((x) => x.dia === antigo.dia).total, troco: antigo.troco, retiradas: antigo.por.despesa, retiradasPor: antigo.por, reforcos: 0, recolhido: antigo.contado - antigo.fica } } : null;

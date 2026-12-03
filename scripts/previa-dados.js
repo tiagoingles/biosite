@@ -169,6 +169,8 @@ function valorPrevia(v, padrao) { if (v == null || String(v).trim() === "") retu
 
 // Financeiro (prévia): 100 dias de atendimentos fictícios, gastos, insumos e as mensalidades do clube acima.
 // Usa a mesma conta do servidor (lib/financeiro-calculo.js).
+// Taxa da maquininha da prévia (fase 48): começa sem nenhuma, como o dono recebe; a aba Caixa salva aqui
+let taxasPrev = { debito: null, credito: null, parcelado: null };
 // As linhas fictícias do Financeiro (a aba Caixa da prévia também faz com elas o resultado do dia e o dia a dia)
 function financeiroPreviaDados() {
   let s = 7;
@@ -188,6 +190,7 @@ function financeiroPreviaDados() {
     if (rnd() < 0.35) lista.push({ id: `fc${i}`, dia, status: "realizado", valor: 0, comissao_pct: 40, comissao_valor: 15, clube_assinante_id: "a1", profissional_id: "b1", profissional: "Bruno", servico: "Corte degradê", simulado: false });
   }
   return {
+    taxas: taxasPrev,
     pedidos: lista,
     despesas: [{ id: "d1", descricao: "Aluguel do ponto", categoria: "aluguel", valor: 1800, ativo: true }, { id: "d2", descricao: "Luz e água", categoria: "contas", valor: 420, ativo: true }, { id: "d3", descricao: "Bio Site", categoria: "software", valor: 39.9, ativo: true }],
     insumos: [{ id: "i1", nome: "Pomada modeladora", unidade: "un", estoque_minimo: 5 }, { id: "i2", nome: "Lâmina descartável", unidade: "cx", estoque_minimo: 2 }],
@@ -407,6 +410,7 @@ Object.defineProperty(module.exports, "papel", { get: () => papel, set: (v) => {
 Object.defineProperty(module.exports, "googleAtivo", { get: () => googleAtivo, set: (v) => { googleAtivo = v; }, enumerable: true });
 Object.defineProperty(module.exports, "seq", { get: () => seq, set: (v) => { seq = v; }, enumerable: true });
 Object.defineProperty(module.exports, "caixaPrev", { get: () => caixaPrev, set: (v) => { caixaPrev = v; }, enumerable: true });
+Object.defineProperty(module.exports, "taxasPrev", { get: () => taxasPrev, set: (v) => { taxasPrev = v; }, enumerable: true });
 Object.defineProperty(module.exports, "clubePagamentos", { get: () => clubePagamentos, set: (v) => { clubePagamentos = v; }, enumerable: true });
 Object.defineProperty(module.exports, "clientesPrev", { get: () => clientesPrev, set: (v) => { clientesPrev = v; }, enumerable: true });
 Object.defineProperty(module.exports, "equipeGestao", { get: () => equipeGestao, set: (v) => { equipeGestao = v; }, enumerable: true });

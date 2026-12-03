@@ -296,6 +296,8 @@ button.perigo{color:var(--erro)}
       }
       linhas.push(["Comissões", p.comissoes], ["Gastos fixos", p.gastosFixos], ["Insumos comprados", p.insumosComprados]);
       // Caixa: gasto pago com o dinheiro da gaveta sai do lucro; sobra ou falta do fechamento entra
+      // Taxa da maquininha: só aparece se o dono informou a % na aba Caixa
+      if (p.taxasCartao) linhas.push(["Taxa da maquininha", p.taxasCartao]);
       if (j.temCaixa && p.gastosCaixa) linhas.push(["Gastos pagos pelo caixa", p.gastosCaixa]);
       if (j.temCaixa && p.diferencaCaixa) linhas.push(["Sobras e faltas do caixa", p.diferencaCaixa, "", (p.diferencaCaixa > 0 ? "+" : "−") + brl(Math.abs(p.diferencaCaixa))]);
       linhas.push(["Lucro", p.lucro, "total"]);
@@ -307,9 +309,9 @@ button.perigo{color:var(--erro)}
       });
       // Como entrou: atendimentos e produtos por forma de pagamento, quando já há forma registrada
       var pf = p.porForma;
-      if (pf && (pf.dinheiro || pf.pix || pf.debito || pf.credito)) {
+      if (pf && (pf.dinheiro || pf.pix || pf.debito || pf.credito || pf.parcelado)) {
         c.appendChild(el("span", "note", "Como entrou (atendimentos e produtos)"));
-        [["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["sem", "Sem forma informada"]].forEach(function (f) {
+        [["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["parcelado", "Crédito parcelado"], ["sem", "Sem forma informada"]].forEach(function (f) {
           if (!pf[f[0]]) return;
           var d = el("div", "detalhe");
           d.appendChild(el("span", null, f[1]));
@@ -478,7 +480,7 @@ button.perigo{color:var(--erro)}
     return { label: l, input: i };
   }
   function precoTexto(n) { return n == null ? "" : n.toFixed(2).replace(".", ","); }
-  var FORMAS = [["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"]];
+  var FORMAS = [["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["parcelado", "Crédito parcelado"]];
   function nomeDaForma(f) { var x = FORMAS.filter(function (y) { return y[0] === f; })[0]; return x ? x[1] : ""; }
   // Desativar (ou ativar de novo) e Apagar: valem para qualquer produto
   function botoesAtivarApagar(p) {
@@ -699,7 +701,7 @@ button.perigo{color:var(--erro)}
       var mais = el("button", null, "+"); mais.type = "button"; mais.setAttribute("aria-label", "Repor 1 de " + p.nome);
       var vender = el("button", "main", "Vender 1"); vender.type = "button";
       var forma = el("select"); forma.setAttribute("aria-label", "Forma de pagamento de " + p.nome);
-      [["", "Pagou como?"], ["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"]].forEach(function (f) { var o = el("option", null, f[1]); o.value = f[0]; forma.appendChild(o); });
+      [["", "Pagou como?"], ["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["parcelado", "Crédito parcelado"]].forEach(function (f) { var o = el("option", null, f[1]); o.value = f[0]; forma.appendChild(o); });
       menos.onclick = function () { mexer(p, -1, menos); };
       mais.onclick = function () { mexer(p, 1, mais); };
       vender.onclick = function () { venderUm(p, vender, forma.value, cli, data); };

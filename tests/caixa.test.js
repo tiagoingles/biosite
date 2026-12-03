@@ -42,6 +42,7 @@ function rotas(o = {}) {
     { metodo: "GET", padrao: /rest[/]v1[/]produto_movimentos[?]/, resposta: { corpo: [] } },
     { metodo: "GET", padrao: /rest[/]v1[/]caixa_movimentos[?]id=eq[.]/, resposta: { corpo: o.movimento ? [o.movimento] : [] } },
     { metodo: "GET", padrao: /rest[/]v1[/]caixa_movimentos[?]/, resposta: { corpo: o.movimentos || [] } },
+    { metodo: "GET", padrao: /rest[/]v1[/]comissao_pagamentos[?]/, resposta: { corpo: o.pagamentosFora || [] } },
     { metodo: "GET", padrao: /rest[/]v1[/]profissionais[?]id=eq[.]/, resposta: (u) => ({ corpo: u.includes(BRUNO) && u.includes(UUIDS.barbearia) ? [{ id: BRUNO }] : [] }) },
     { metodo: "GET", padrao: /rest[/]v1[/]profissionais[?]barbearia_id=eq[.][^&]+&select=id,nome,ativo/, resposta: { corpo: [{ id: BRUNO, nome: "Bruno", ativo: true }, { id: "e0e0e0e0-e0e0-4e0e-8e0e-e0e0e0e0e0e0", nome: "Saiu", ativo: false }] } },
     { metodo: "POST", padrao: /rest[/]v1[/]caixas$/, resposta: o.criar || { status: 201 } },
@@ -165,13 +166,15 @@ test("caixa: a tela recebe a comissão de cada barbeiro no dia, menos o que já 
     { id: "m2", tipo: "retirada", valor: "5", categoria: "despesa", profissional_id: null, criado_em: agora },
     { id: "m3", tipo: "reforco", valor: "50", categoria: null, profissional_id: null, criado_em: agora },
   ];
-  const chamadas = A.instalarFetch(rotas({ caixa: aberto, pedidos, movimentos }));
+  const pagamentosFora = [{ id: "f1", valor: "5", profissional_id: BRUNO, dia: A.hoje(), forma: "pix", motivo: "" }];
+  const chamadas = A.instalarFetch(rotas({ caixa: aberto, pedidos, movimentos, pagamentosFora }));
   const r = await A.chamar(equipe, { query: { area: "caixa" }, token: "token-dono" });
   assert.equal(r.statusCode, 200, JSON.stringify(r.body));
   const k = r.body.comissoes;
   assert.deepEqual([k.de, k.ate], [A.hoje(), A.hoje()]);
-  assert.deepEqual(k.profissionais.map((p) => [p.nome, p.atendimentos, p.comissao, p.pago, p.falta]), [["Bruno", 2, 35, 25, 10]],
-    "20 do corte + 15 fixos do clube − 25 pagos; o confirmado não conta; quem saiu da equipe sem movimento não aparece");
+  assert.deepEqual(k.profissionais.map((p) => [p.nome, p.atendimentos, p.comissao, p.pago, p.falta]), [["Bruno", 2, 35, 30, 5]],
+    "20 do corte + 15 fixos do clube − 25 pela gaveta − 5 por Pix no Financeiro; o confirmado não conta; quem saiu sem movimento não aparece");
+  assert.equal(r.body.esperado, 50 + 50 + 50 - 25 - 5, "troco + dinheiro do corte + reforço − retiradas: o Pix do Financeiro não sai da gaveta");
   const lido = chamadas.find((c) => /pedidos[?]barbearia_id=eq[.][^&]+&dia=eq[.]/.test(c.url)).url;
   assert.ok(lido.includes("comissao_pct,comissao_valor"), "lê a comissão gravada em cada atendimento");
 });

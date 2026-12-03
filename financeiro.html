@@ -48,7 +48,8 @@ button.perigo{color:var(--erro)}
 .detalhe{display:flex;justify-content:space-between;gap:8px;font-size:13px}
 .detalhe b{font-variant-numeric:tabular-nums}
 .detalhe.total{border-top:1px solid var(--linha);padding-top:6px;font-weight:700}
-.dias .detalhe{padding:4px 0;border-top:1px solid var(--linha)}
+.dias .detalhe{padding:4px 0;border-top:1px solid var(--linha);align-items:center}
+.pagar{display:grid;gap:8px;padding:10px;border:1px solid var(--linha);border-radius:12px}
 .detalhe.clube span{color:var(--cor-clube);font-weight:600}
 .aviso-card{font-size:12px;color:var(--aviso)}
 .estoque button{min-width:44px;min-height:40px;font-size:18px;line-height:1}
@@ -116,7 +117,7 @@ button.perigo{color:var(--erro)}
 
   <section class="largo" id="secComissoes" hidden>
     <h2>Comissão dos barbeiros</h2>
-    <p class="note">Quanto cada barbeiro tem a receber pelos atendimentos realizados no período, menos o que já foi pago a ele pela gaveta (na aba Caixa, retirada "Pagar barbeiro"). Mudar a porcentagem vale para os próximos atendimentos; os já realizados mantêm a comissão do dia. No atendimento de assinante do clube, vale a comissão fixa do plano.</p>
+    <p class="note">Quanto cada barbeiro tem a receber pelos atendimentos realizados no período, menos o que já foi pago a ele: pela gaveta (retirada "Pagar barbeiro" no caixa) ou por Pix e dinheiro de fora, registrados aqui em "Pagar". Mudar a porcentagem vale para os próximos atendimentos; os já realizados mantêm a comissão do dia. No atendimento de assinante do clube, vale a comissão fixa do plano.</p>
     <div class="linha" id="periodosComissao"></div>
     <div class="linha" style="align-items:flex-end">
       <label>De<input type="date" id="comDe"></label>
@@ -403,6 +404,48 @@ button.perigo{color:var(--erro)}
       if (rolarComissoes) { rolarComissoes = false; setTimeout(function () { $("secComissoes").scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); }
     }).catch(function (err) { msg("msgComissoes", err.message, "erro"); });
   }
+  // Pagar o barbeiro pelo Financeiro (pedido do Tiago, 03/12): com dinheiro da gaveta (vira a retirada "Pagar barbeiro" do caixa
+  // aberto) ou fora dela, por Pix ou dinheiro que não saiu do caixa. Abre embaixo do botão; tocar de novo fecha.
+  var FORMA_PAGO = { gaveta: "pela gaveta", pix: "Pix", dinheiro: "dinheiro fora da gaveta" };
+  var caixaAbertoDia = null; // dia do caixa aberto (hoje ou um que ficou aberto), lido em carregarCaixa
+  function rotulo(texto, campo) { var l = el("label", null, texto); l.appendChild(campo); return l; }
+  function abrirPagamento(linhaBotao, p) {
+    var aberto = linhaBotao.nextElementSibling;
+    if (aberto && aberto.className === "pagar") { aberto.remove(); return; }
+    var valor = el("input"); valor.inputMode = "decimal"; valor.maxLength = 12; valor.placeholder = "Ex.: 100,00";
+    valor.value = p.falta > 0 ? p.falta.toFixed(2).replace(".", ",") : "";
+    var forma = el("select");
+    [["pix", "Pix ou transferência"], ["dinheiro", "Dinheiro fora da gaveta"]]
+      .concat(caixaAbertoDia ? [["gaveta", "Dinheiro da gaveta (caixa de " + dataBr(caixaAbertoDia) + ")"]] : [])
+      .forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; forma.appendChild(op); });
+    var dia = el("input"); dia.type = "date"; dia.max = hoje; dia.value = hoje;
+    var obs = el("input"); obs.maxLength = 80; obs.placeholder = "Ex.: comissão da semana";
+    forma.onchange = function () { dia.disabled = forma.value === "gaveta"; if (dia.disabled) dia.value = caixaAbertoDia; };
+    var ok = el("button", "main", "Registrar pagamento"); ok.type = "button";
+    var volta = el("button", null, "Cancelar"); volta.type = "button";
+    var f = el("div", "pagar");
+    var l1 = el("div", "linha"); l1.appendChild(rotulo("Valor (R$)", valor)); l1.appendChild(rotulo("Como pagou", forma));
+    var l2 = el("div", "linha"); l2.appendChild(rotulo("Dia do pagamento", dia)); l2.appendChild(rotulo("Observação (opcional)", obs));
+    var l3 = el("div", "linha"); l3.appendChild(ok); l3.appendChild(volta);
+    f.appendChild(l1); f.appendChild(l2); f.appendChild(l3);
+    if (!caixaAbertoDia) f.appendChild(el("span", "note", "Para pagar com o dinheiro da gaveta, abra o caixa na aba Caixa."));
+    volta.onclick = function () { f.remove(); };
+    ok.onclick = function () {
+      var corpo = { profissionalId: p.id, valor: valor.value, motivo: obs.value };
+      var pelaGaveta = forma.value === "gaveta";
+      ok.disabled = true;
+      (pelaGaveta
+        ? Conta.api("/api/equipe?area=caixa" + (q ? "&barbearia=" + encodeURIComponent(q) : ""), { corpo: Object.assign({ acao: "movimento", tipo: "retirada", categoria: "vale", dia: caixaAbertoDia, barbearia: q || undefined }, corpo) })
+        : enviar("pagar-barbeiro", Object.assign({ forma: forma.value, dia: dia.value }, corpo))
+      ).then(function () {
+        msg("msgComissoes", "Pagamento de " + p.nome + " registrado (" + FORMA_PAGO[forma.value] + ").", "ok");
+        carregarComissoes();
+        if (pelaGaveta) carregarCaixa();
+      }).catch(function (err) { ok.disabled = false; msg("msgComissoes", err.message, "erro"); });
+    };
+    linhaBotao.after(f);
+    valor.focus();
+  }
   function textoFalta(falta, comissao) {
     return falta > 0 ? "Falta pagar " + brl(falta) : falta < 0 ? "Pago a mais " + brl(-falta) : comissao > 0 ? "Tudo pago" : "Nada a pagar";
   }
@@ -420,6 +463,13 @@ button.perigo{color:var(--erro)}
       item.appendChild(topo);
       item.appendChild(el("span", "note", p.atendimentos + (p.atendimentos === 1 ? " atendimento" : " atendimentos") + " · serviços " + brl(p.faturamento)
         + " · comissão " + brl(p.comissao) + " · já pago " + brl(p.pago)));
+      // Pagar daqui (pedido do Tiago, 03/12): já vem com o que falta no período escolhido
+      if (p.ativo || p.falta > 0) {
+        var pagar = el("button", p.falta > 0 ? "main" : null, p.falta > 0 ? "Pagar " + brl(p.falta) : "Registrar pagamento");
+        pagar.type = "button";
+        var lp = el("div", "linha"); lp.appendChild(pagar); item.appendChild(lp);
+        pagar.onclick = function () { abrirPagamento(lp, p); };
+      }
       // Dia a dia: só os dias com atendimento ou pagamento
       if (p.dias.length > 1 || (p.dias.length && r.de !== r.ate)) {
         var det = el("details", "dias");
@@ -433,6 +483,29 @@ button.perigo{color:var(--erro)}
           det.appendChild(l);
         });
         item.appendChild(det);
+      }
+      // Pagamentos do período: o de fora da gaveta (Pix ou dinheiro) se apaga aqui; o da gaveta, na aba Caixa com o caixa aberto
+      if (p.pagamentos && p.pagamentos.length) {
+        var pg = el("details", "dias");
+        pg.appendChild(el("summary", null, "Pagamentos (" + p.pagamentos.length + ")"));
+        p.pagamentos.forEach(function (m) {
+          var l = el("div", "detalhe"), t = el("span");
+          t.appendChild(el("b", null, diaCurto(m.dia)));
+          t.appendChild(document.createTextNode(" · " + brl(m.valor) + " · " + FORMA_PAGO[m.forma] + (m.motivo ? " · " + m.motivo : "")));
+          l.appendChild(t);
+          if (m.forma !== "gaveta" && m.id) {
+            var x = el("button", "perigo", "Apagar");
+            x.type = "button";
+            x.onclick = function () {
+              if (!confirm("Apagar o pagamento de " + brl(m.valor) + " para " + p.nome + "?")) return;
+              enviar("apagar-pagamento", { id: m.id }).then(function () { msg("msgComissoes", "Pagamento apagado.", "ok"); carregarComissoes(); })
+                .catch(function (err) { msg("msgComissoes", err.message, "erro"); });
+            };
+            l.appendChild(x);
+          }
+          pg.appendChild(l);
+        });
+        item.appendChild(pg);
       }
       if (!p.ativo) { box.appendChild(item); return; }
       var linha = el("div", "linha");
@@ -495,6 +568,7 @@ button.perigo{color:var(--erro)}
   function carregarCaixa() {
     Conta.api("/api/equipe?area=caixa" + (q ? "&barbearia=" + encodeURIComponent(q) : "")).then(function (j) {
       var c = j.caixa, t;
+      caixaAbertoDia = c && !c.fechado_em ? j.dia : j.abertoAntes || null;
       if (!c) t = "O caixa de hoje ainda não foi aberto.";
       else if (!c.fechado_em) t = "Caixa aberto: deve ter " + brl(j.esperado) + " na gaveta. Entrou hoje " + brl(j.total) + ".";
       else t = "Caixa de hoje fechado: " + textoDiferenca(Math.round((Number(c.contado) - Number(c.esperado)) * 100) / 100) + ". Entrou " + brl((c.resumo || j).total) + ".";

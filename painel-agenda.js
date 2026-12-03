@@ -385,15 +385,16 @@
   // Realizado: pergunta a forma de pagamento e mostra o valor de sempre (o do horário ou, sem ele, o preço cadastrado
   // do serviço). Se o cliente pagou outro valor (a prótese, por exemplo, pode variar), quem atende toca em "Mudar valor"
   // e informa ali mesmo, sem precisar abrir o "Valor" depois (pedido do Tiago, 02/12).
+  // Devolve a promessa (termina depois de gravar ou de desistir): a aba Caixa pergunta um serviço depois do outro.
   function realizado(p, ctx, botao) {
     if (p.clube_assinante_id && !Number(p.valor)) return encerrar(p, { status: "realizado" }, ctx, botao);
     var cadastrado = (ctx.servicos || []).filter(function (s) { return s.nome === p.servico; })[0];
     var padrao = p.valor != null ? p.valor : cadastrado && cadastrado.preco != null ? cadastrado.preco : null;
-    P.perguntarForma("Como o cliente pagou?", p.servico, { valor: padrao }).then(function (r) {
+    return P.perguntarForma("Como o cliente pagou?", p.servico, { valor: padrao }).then(function (r) {
       if (!r) return;
       var corpo = { status: "realizado", forma_pagamento: r.forma };
       if (r.valor !== undefined) corpo.valor = r.valor;
-      encerrar(p, corpo, ctx, botao);
+      return encerrar(p, corpo, ctx, botao);
     });
   }
 
@@ -563,16 +564,18 @@
   // - "agendar" (pedido do Tiago, 02/12): o dono ou o barbeiro marca o horário para o cliente, pelo telefone, pelo
   //   WhatsApp ou no balcão para outro dia. Já entra confirmado, mostra os horários livres do barbeiro (os mesmos
   //   do site) e, no fim, oferece mandar a confirmação para o cliente pelo WhatsApp;
-  // - "encaixe": o cliente chegou sem horário (fica como Encaixe na agenda, sem mensagem para o cliente).
+  // - "encaixe": o cliente chegou sem horário (fica como Encaixe na agenda, sem mensagem para o cliente);
+  // - "fora" (pedido do Tiago, 03/12): pela aba Caixa, o atendimento que foi feito e ficou de fora da agenda. É o encaixe,
+  //   mas no dia do caixa (sem o campo Dia), sem horário sugerido e sem repetir; quem abriu pergunta depois como o cliente pagou.
   // Vários serviços de uma vez (fase 37): cada linha diz para quem é (o próprio cliente, filho ou filha, parente
   // ou outra pessoa), o serviço, o barbeiro, o horário e o tempo. O cliente da marcação é quem recebe os avisos.
-  // padrao (opcional): { dia, horario, profissionalId, servico, duracao, cliente, clienteId, telefone, aoRegistrar }
+  // padrao (opcional): { dia, horario, profissionalId, servico, duracao, cliente, clienteId, telefone, aoRegistrar(res, itens) }
   var PARA = [["", "O próprio cliente"], ["filho", "Filho ou filha"], ["parente", "Parente"], ["outro", "Outra pessoa"]];
   var MAX_LINHAS = 6;
   function marcar(ctx, padrao, modo) {
     padrao = padrao || {};
-    var agendar = modo === "agendar";
-    var oQue = agendar ? "O horário" : "O encaixe";
+    var agendar = modo === "agendar", fora = modo === "fora";
+    var oQue = agendar ? "O horário" : fora ? "O atendimento" : "O encaixe";
     if (!ctx.servicos || !ctx.servicos.length) {
       P.janela({ titulo: "Cadastre os serviços primeiro", conteudo: h("p", { class: "nota", texto: ctx.dono ? "Os serviços e preços são cadastrados no Financeiro. Depois disso, dá para agendar e registrar encaixes pelo painel." : "O dono ainda não cadastrou os serviços e preços. Peça para ele cadastrar no Financeiro." }), acoes: [{ texto: "Entendi", classe: "principal", valor: "ok" }] });
       return;
@@ -586,7 +589,7 @@
     var novoTel = h("input", { type: "tel", inputmode: "tel", maxlength: 20, autocomplete: "off", placeholder: "(81) 99999-9999" });
     var novoBox = h("div", { class: "grade" }, [
       h("label", { class: "campo" }, ["WhatsApp do cliente novo (opcional)", novoTel]),
-      h("p", { class: "nota p", texto: "Ele entra na carteira de clientes com o nome e o WhatsApp, e " + (agendar ? "este horário" : "este encaixe") + " já fica na ficha dele." }),
+      h("p", { class: "nota p", texto: "Ele entra na carteira de clientes com o nome e o WhatsApp, e " + (agendar ? "este horário" : fora ? "este atendimento" : "este encaixe") + " já fica na ficha dele." }),
     ]);
     novoBox.hidden = true;
     // Agendar sem cadastro (pedido da Dom Manolo, 02/12): quem ligou ou passou no balcão entra só na agenda, com o nome. O
@@ -634,7 +637,7 @@
               cliente.value = c.nome;
               P.trocar(sugestoes, h("p", { class: "nota p", texto: "Cliente da carteira" + (c.final ? " · WhatsApp final " + c.final : "") + ". " + oQue + " fica na ficha dele." }));
             } }, [h("b", { texto: c.nome }), c.final ? h("span", { texto: " · final " + c.final }) : null]);
-          }) : [h("p", { class: "nota p", texto: "Nenhum cliente com esse nome ou telefone na carteira. Dá para " + (agendar ? "agendar" : "registrar o encaixe") + " só com o nome, sem cadastrar." })]).concat([botaoNovo]));
+          }) : [h("p", { class: "nota p", texto: "Nenhum cliente com esse nome ou telefone na carteira. Dá para " + (agendar ? "agendar" : fora ? "registrar o atendimento" : "registrar o encaixe") + " só com o nome, sem cadastrar." })]).concat([botaoNovo]));
         }).catch(function () { P.limpar(sugestoes); });
       }, 250);
     });
@@ -724,9 +727,10 @@
     }
     // Serviço que veio junto ("Corte + Barba", da lista de espera): uma linha para cada, um depois do outro
     var partes = String(padrao.servico || "").split(" + ").filter(function (n) { return ctx.servicos.some(function (s) { return s.nome === n; }); });
-    // Encaixe começa na hora de agora; agendar começa sem horário (o dono escolhe entre os livres)
+    // Encaixe começa na hora de agora; agendar começa sem horário (o dono escolhe entre os livres); o que ficou de fora
+    // também começa sem horário (o dono põe a hora em que foi feito)
     var agoraHm = String(Math.floor(arred / 60) % 24).padStart(2, "0") + ":" + String(arred % 60).padStart(2, "0");
-    novaLinha({ servico: partes[0] || padrao.servico, profissionalId: padrao.profissionalId, horario: padrao.horario || (agendar ? "" : agoraHm), duracao: partes.length > 1 ? null : padrao.duracao });
+    novaLinha({ servico: partes[0] || padrao.servico, profissionalId: padrao.profissionalId, horario: padrao.horario || (agendar || fora ? "" : agoraHm), duracao: partes.length > 1 ? null : padrao.duracao });
     partes.slice(1).forEach(function (n) {
       var ult = linhas[linhas.length - 1];
       novaLinha({ servico: n, profissionalId: ult.prof ? ult.prof.value : null, horario: horaMais(ult.hora.value, ult.dur.value), horaAuto: true });
@@ -779,7 +783,7 @@
     });
 
     // Repetir (fase 36, só o dono): as mesmas linhas a cada 1, 2, 3 ou 4 semanas, até a data escolhida
-    var repetir = ctx.dono ? h("select", { name: "repetir" }, REPETIR.map(function (x) { return h("option", { value: x[0], texto: x[1] }); })) : null;
+    var repetir = ctx.dono && !fora ? h("select", { name: "repetir" }, REPETIR.map(function (x) { return h("option", { value: x[0], texto: x[1] }); })) : null;
     var ate = h("input", { type: "date", name: "ate" });
     var boxAte = h("label", { class: "campo" }, ["Até", ate]);
     var resumoRepetir = h("p", { class: "nota p" });
@@ -805,20 +809,22 @@
       atualizarRepetir();
     }
     P.janela({
-      titulo: agendar ? "Agendar horário" : "Encaixe (sem agendamento)",
+      titulo: agendar ? "Agendar horário" : fora ? "Atendimento que ficou de fora" : "Encaixe (sem agendamento)",
       conteudo: h("div", { class: "grade" }, [
-        h("p", { class: "nota p", texto: agendar ? "Para marcar o cliente num horário (pelo telefone, pelo WhatsApp ou no balcão para outro dia). Entra na agenda já confirmado. Cliente fora da carteira? Escreva só o nome: não precisa cadastrar." : "Para o cliente que chegou sem horário marcado e vai ser atendido agora." }),
+        h("p", { class: "nota p", texto: agendar ? "Para marcar o cliente num horário (pelo telefone, pelo WhatsApp ou no balcão para outro dia). Entra na agenda já confirmado. Cliente fora da carteira? Escreva só o nome: não precisa cadastrar."
+          : fora ? "Para o atendimento que foi feito e não entrou na agenda. Ele entra no caixa de " + P.dataBr(dia.value) + ", na hora em que foi feito (pode ser aproximada). Depois você diz quanto o cliente pagou e como."
+          : "Para o cliente que chegou sem horário marcado e vai ser atendido agora." }),
         h("label", { class: "campo" }, ["Cliente", cliente]),
         sugestoes,
         novoBox,
         semBox,
-        h("label", { class: "campo" }, ["Dia", dia]),
+        fora ? null : h("label", { class: "campo" }, ["Dia", dia]),
         caixaLinhas,
         h("div", { class: "linha" }, adicionar),
         repetir ? h("div", { class: "grade d2" }, [h("label", { class: "campo" }, ["Repetir", repetir]), boxAte]) : null,
         repetir ? resumoRepetir : null,
       ]),
-      acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: agendar ? "Agendar" : "Registrar encaixe", classe: "principal", valor: "ok" }],
+      acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: agendar ? "Agendar" : fora ? "Registrar atendimento" : "Registrar encaixe", classe: "principal", valor: "ok" }],
       validar: function () {
         var t = cliente.value.trim(), d = novoTel.value.replace(/\D/g, "");
         if (t.length < 2) return novo ? "Escreva o nome do cliente novo." : "Informe o nome do cliente.";
@@ -828,6 +834,7 @@
         if (linhas.some(function (l) { return !l.hora.value; })) return agendar ? "Escolha o horário: toque num horário livre ou escreva a hora." : "Informe o horário de cada serviço.";
         if (agendar && dia.value < P.hoje()) return "Escolha hoje ou um dia à frente.";
         if (agendar && dia.value === P.hoje() && linhas.some(function (l) { return P.min(l.hora.value) < P.agoraMin() - 5; })) return "Esse horário já passou. Para o cliente que já está aqui, use o Encaixe.";
+        if (fora && dia.value === P.hoje() && linhas.some(function (l) { return P.min(l.hora.value) > P.agoraMin() + 5; })) return "Esse horário ainda não chegou. Coloque a hora em que o atendimento foi feito.";
         if (repetir && repetir.value) {
           if (datasDaSerie().length < 2) return "Escolha até quando o horário se repete.";
           if (ate.value > P.somaDias(dia.value, 366)) return "Repita por no máximo 1 ano.";
@@ -853,14 +860,14 @@
       var feito = function (res) {
         var s = res && res.serie;
         var comoRepete = s ? (REPETIR.filter(function (x) { return x[0] === String(s.cada); })[0] || ["", ""])[1] : "";
-        var pronto = agendar ? "Horário agendado." : "Encaixe registrado na agenda.";
+        var pronto = agendar ? "Horário agendado." : fora ? "Atendimento registrado." : "Encaixe registrado na agenda.";
         var aviso = s ? (novo ? "Cliente cadastrado. " : "") + s.criados + " horários marcados, " + comoRepete.toLowerCase() + ", até " + P.dataBr(s.ate) + "."
-          : res && res.criados > 1 ? (novo ? "Cliente cadastrado. " : "") + res.criados + " serviços marcados na agenda."
+          : res && res.criados > 1 ? (novo ? "Cliente cadastrado. " : "") + res.criados + (fora ? " serviços registrados." : " serviços marcados na agenda.")
           : novo ? "Cliente cadastrado e " + pronto.charAt(0).toLowerCase() + pronto.slice(1) : pronto;
         P.toast(aviso + (semZap ? " Sem WhatsApp, o cliente não recebe aviso." : ""), "ok");
         ctx.recarregar();
-        // Quem abriu pela lista de espera tira o cliente da lista
-        if (padrao.aoRegistrar) padrao.aoRegistrar(res);
+        // Quem abriu pela lista de espera tira o cliente da lista; a aba Caixa pergunta como o cliente pagou cada serviço
+        if (padrao.aoRegistrar) padrao.aoRegistrar(res, itens);
         var depois = s && s.pulados && s.pulados.length ? avisarPulados(s.pulados) : Promise.resolve();
         // Agendado: oferece mandar a confirmação para o cliente pelo WhatsApp. Sem cadastro e sem número não há para quem
         // mandar (o aviso na tela já disse isso); com número, ele vale só para esta conversa e não é guardado.
@@ -1395,6 +1402,8 @@
   P.cartaoPedido = cartaoPedido;
   P.agendar = function (ctx, padrao) { return marcar(ctx, padrao, "agendar"); };
   P.encaixe = function (ctx, padrao) { return marcar(ctx, padrao, "encaixe"); };
+  // Atendimento que ficou de fora da agenda (aba Caixa): padrao.dia = o dia do caixa
+  P.atendimentoDeFora = function (ctx, padrao) { return marcar(ctx, padrao, "fora"); };
   P.trocarServico = trocarServico;
   // A aba Caixa resolve os atendimentos sem Realizado com as mesmas janelas da agenda
   P.realizado = realizado;

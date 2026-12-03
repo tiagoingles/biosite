@@ -276,6 +276,9 @@ const servidor = http.createServer(async (req, res) => {
         const pulados = [];
         const criados = [];
         const grupos = {};
+        // Como o servidor: o valor é o preço cadastrado do serviço
+        const precos = painel(hoje).servicos;
+        const precoDe = (nome) => { const s = precos.find((x) => x.nome === nome); return s ? s.preco : null; };
         linhas.forEach((l, k) => {
           const serieId = datas.length > 1 ? "serie-" + Date.now() + "-" + k : null;
           const prof = l.profissionalId || "b1";
@@ -283,12 +286,12 @@ const servidor = http.createServer(async (req, res) => {
             const ocupado = pedidos.some((x) => x.dia === d && x.horario === l.horario && (x.profissional_id || "b1") === prof && ["pendente", "confirmado", "avulso"].includes(x.status));
             if (i > 0 && ocupado && !b.sobrepor) { pulados.push({ dia: d, motivo: "ocupado", horario: l.horario }); return; }
             if (linhas.length > 1) grupos[d] = grupos[d] || "grupo-" + d + "-" + Date.now();
-            const n = P({ servico: l.servico, cliente: b.cliente, dia: d, horario: l.horario, status: b.acao === "agendar" ? "confirmado" : "avulso", duracao_min: l.duracao, profissional_id: prof, profissional: prof === "b2" ? "Rafael" : "Bruno", serie_id: serieId, grupo_id: linhas.length > 1 ? grupos[d] : null, para_quem: l.paraQuem || null, para_nome: l.paraNome || null });
+            const n = P({ servico: l.servico, valor: precoDe(l.servico), cliente: b.cliente, dia: d, horario: l.horario, status: b.acao === "agendar" ? "confirmado" : "avulso", duracao_min: l.duracao, profissional_id: prof, profissional: prof === "b2" ? "Rafael" : "Bruno", serie_id: serieId, grupo_id: linhas.length > 1 ? grupos[d] : null, para_quem: l.paraQuem || null, para_nome: l.paraNome || null });
             pedidos.push(n);
             criados.push(n);
           });
         });
-        return json(res, 201, { pedido: criados[0], ...(linhas.length > 1 ? { criados: criados.length } : {}), ...(datas.length > 1 ? { serie: { id: "serie", cada: b.repetir.cada, ate: b.repetir.ate, criados: criados.length, pulados } } : {}) });
+        return json(res, 201, { pedido: criados[0], ...(linhas.length > 1 ? { criados: criados.length, ids: criados.filter((n) => n.dia === b.dia).map((n) => n.id) } : {}), ...(datas.length > 1 ? { serie: { id: "serie", cada: b.repetir.cada, ate: b.repetir.ate, criados: criados.length, pulados } } : {}) });
       }
       // Pedido feito no site (prévia): assinante do clube pelo WhatsApp cadastrado
       if (metodo === "POST" && b.slug) {

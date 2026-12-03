@@ -4,7 +4,8 @@
 // O Financeiro usa esses registros: despesa sai do lucro, vale aparece na comissão, sobra ou falta entra no lucro.
 // Também mostra o resultado do dia (de onde veio cada receita, cada custo e o lucro) e o dia a dia do mês com faturamento,
 // custo e lucro de cada dia (pedido do Tiago, 03/12). Com o caixa aberto, o dono também ajusta o valor e a forma que o cliente
-// pagou em cada atendimento, registra uma venda de produto esquecida e ajusta ou desfaz uma venda (fase 49).
+// pagou em cada atendimento, registra uma venda de produto esquecida e ajusta ou desfaz uma venda (fase 49), e registra um
+// atendimento que ficou de fora da agenda, já perguntando como o cliente pagou.
 (function () {
   "use strict";
   var P = window.Painel, h = P.h;
@@ -157,16 +158,20 @@
   }
 
   // Como cada atendimento foi pago: enquanto o caixa está aberto, dá para corrigir a forma (marcou Pix e foi dinheiro) e o
-  // valor que o cliente de fato pagou (pedido do Tiago, 03/12). Com o caixa fechado a lista não aparece: o fechamento guarda
-  // a foto do dia (reabra o caixa para corrigir).
+  // valor que o cliente de fato pagou, e registrar um atendimento que ficou de fora da agenda (pedidos do Tiago, 03/12). Com o
+  // caixa fechado o cartão não aparece: o fechamento guarda a foto do dia (reabra o caixa para corrigir).
   function desenharEntradas(j, c) {
-    var lista = j.realizados || [];
-    el.entradas.hidden = !c || !!c.fechado_em || !lista.length;
+    el.entradas.hidden = !c || !!c.fechado_em;
     if (el.entradas.hidden) return;
+    var lista = j.realizados || [];
+    var novo = h("button", { type: "button", class: "botao p principal" }, [P.icone("mais_um"), "Registrar atendimento"]);
+    novo.onclick = function () { registrarAtendimento(j); };
     P.trocar(el.entradas, [
-      h("h2", { texto: "Como cada atendimento foi pago" }),
-      h("p", { class: "nota p", texto: "O cliente pagou outro valor ou marcou a forma errada? Toque em Ajustar. Só vale com o caixa aberto: o dinheiro esperado na gaveta acompanha." }),
-      h("div", { class: "lista" }, lista.map(function (p) {
+      h("div", { class: "cartao-topo" }, [h("h2", { texto: "Como cada atendimento foi pago" }), novo]),
+      h("p", { class: "nota p", texto: lista.length
+        ? "O cliente pagou outro valor ou marcou a forma errada? Toque em Ajustar. O dinheiro esperado na gaveta acompanha. Algum atendimento ficou de fora da agenda? Toque em Registrar atendimento."
+        : "Nenhum atendimento com Realizado " + (j.dia === j.hoje ? "hoje" : "neste dia") + " ainda. Algum ficou de fora da agenda? Toque em Registrar atendimento." }),
+      lista.length ? h("div", { class: "lista" }, lista.map(function (p) {
         var mudar = h("button", { type: "button", class: "botao mini", texto: "Ajustar", "aria-label": "Ajustar o pagamento de " + (p.cliente || "Cliente") + " às " + p.horario });
         mudar.onclick = function () { ajustarAtendimento(p, mudar); };
         return h("div", { class: "cx-mov" }, [
@@ -175,8 +180,27 @@
           h("span", { class: "cx-forma" }, [h("b", { texto: p.forma_pagamento ? P.formaNome(p.forma_pagamento) : "Sem forma" }), h("small", { texto: p.valor == null ? "sem preço" : P.brl(p.valor) })]),
           mudar,
         ]);
-      })),
+      })) : null,
     ]);
+  }
+
+  // Atendimento que ficou de fora da agenda (pedido do Tiago, 03/12): a janela do Encaixe, já no dia do caixa. Gravou, pergunta
+  // como o cliente pagou (o mesmo Realizado da agenda), um serviço depois do outro; o valor entra na conta do caixa. Desistiu da
+  // pergunta: o atendimento fica na lista "sem Realizado" do alto, para resolver ali.
+  function registrarAtendimento(j) {
+    var ctx = contextoDaAgenda();
+    P.atendimentoDeFora(ctx, { dia: j.dia, aoRegistrar: function (res, itens) { perguntarComoPagou(res, itens || [], ctx); } });
+  }
+  function perguntarComoPagou(res, itens, ctx) {
+    var pedido = (res && res.pedido) || null;
+    var ids = res && res.ids ? res.ids : pedido ? [pedido.id] : [];
+    return ids.reduce(function (antes, id, i) {
+      return antes.then(function () {
+        // O primeiro vem inteiro do servidor; os outros, com o serviço da linha (o valor de sempre vem do preço cadastrado)
+        var p = pedido && pedido.id === id ? pedido : { id: id, servico: itens[i] ? itens[i].servico : "", valor: null };
+        return P.realizado(p, ctx);
+      });
+    }, Promise.resolve());
   }
 
   // A mesma janela do Realizado: o valor cobrado (toca em "Mudar valor" se o cliente pagou outro) e a forma (o toque na forma salva)

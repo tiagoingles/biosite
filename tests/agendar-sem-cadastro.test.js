@@ -46,7 +46,8 @@ test("agendar sem cadastro na tela: só o nome basta, WhatsApp opcional e o avis
   assert.ok(/novoBox,\s*semBox,/.test(js), "o campo fica logo abaixo do cliente");
   assert.ok(js.includes("function semCadastro() { return agendar && !escolhido && !novo; }"), "vale quando não escolheu da carteira nem pediu para cadastrar; o encaixe fica como antes");
   assert.ok(js.includes("Escreva só o nome: não precisa cadastrar."), "a janela diz que dá para agendar só com o nome");
-  assert.ok(js.includes("Dá para \" + (agendar ? \"agendar\" : \"registrar o encaixe\") + \" só com o nome, sem cadastrar."), "quem não achou na carteira vê que pode seguir só com o nome");
+  // (o atendimento que ficou de fora, pela aba Caixa, também: pedido do Tiago, 03/12)
+  assert.ok(js.includes("Dá para \" + (agendar ? \"agendar\" : fora ? \"registrar o atendimento\" : \"registrar o encaixe\") + \" só com o nome, sem cadastrar."), "quem não achou na carteira vê que pode seguir só com o nome");
   assert.ok(js.includes("Sem cadastro: entra só na agenda, não na carteira de clientes. Sem o WhatsApp, o cliente não recebe aviso do horário"), "sem número: avisa antes de agendar que ninguém será avisado");
   assert.ok(js.includes("O número serve só para mandar a confirmação agora e não fica guardado."), "com número: diz que ele não fica guardado");
   // O número digitado precisa ser um WhatsApp de verdade (DDD + número, com ou sem 55)

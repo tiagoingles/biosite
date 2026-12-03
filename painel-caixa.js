@@ -5,8 +5,15 @@
 (function () {
   "use strict";
   var P = window.Painel, h = P.h;
-  var raiz = null, el = {}, dados = null;
+  var raiz = null, el = {}, dados = null, base = null;
   var dia = null; // null = hoje; outro dia = caixa que ficou aberto ou um fechamento antigo
+  // O painel passa o contexto da agenda (serviços, equipe): com ele, os atendimentos sem Realizado se resolvem aqui
+  function configurar(op) { base = (op && op.ctx) || null; }
+  // Contexto das janelas da agenda aberto a partir do caixa: depois de qualquer mudança, o caixa também recarrega
+  function contextoDaAgenda() {
+    var c = base || {};
+    return Object.assign({}, c, { recarregar: function () { if (c.recarregar) c.recarregar(); carregar(); } });
+  }
   // Para onde foi o dinheiro da retirada: [nome, explicação, exemplo de descrição]
   var CATEGORIAS = {
     despesa: ["Pagar uma despesa", "Café, limpeza, uma conta… Entra como gasto no Financeiro.", "Ex.: café e açúcar"],
@@ -65,8 +72,9 @@
     el.principal = h("section", { class: "cartao" }, h("div", { class: "esqueleto" }));
     el.movs = h("section", { class: "cartao", hidden: true });
     el.conta = h("section", { class: "cartao", hidden: true });
+    el.entradas = h("section", { class: "cartao", hidden: true });
     el.hist = h("section", { class: "cartao", hidden: true });
-    P.trocar(raiz, [el.avisos, el.kpis, h("div", { class: "coluna" }, [el.principal, el.movs]), h("div", { class: "coluna" }, [el.conta, el.hist])]);
+    P.trocar(raiz, [el.avisos, el.kpis, h("div", { class: "coluna" }, [el.principal, el.movs]), h("div", { class: "coluna" }, [el.conta, el.entradas, el.hist])]);
   }
 
   function carregar() {
@@ -89,6 +97,7 @@
     else if (c.fechado_em) desenharFechado(j, c, ehHoje);
     else desenharAberto(j, c);
     desenharConta(c, r);
+    desenharEntradas(j, c);
     desenharMovimentos(j, c);
     desenharHistorico(j);
   }
@@ -99,11 +108,73 @@
     if (j.abertoAntes && j.abertoAntes !== j.dia) {
       lista.push(faixa("alerta", "O caixa de " + P.diaCurto(j.abertoAntes) + " ficou aberto. Conte a gaveta e feche.", "Ver e fechar", function () { dia = j.abertoAntes; carregar(); }));
     }
-    if (c && !c.fechado_em && j.pendentes) {
-      var qtd = j.pendentes === 1 ? "1 atendimento deste dia ainda está" : j.pendentes + " atendimentos deste dia ainda estão";
-      lista.push(faixa("alerta", qtd + " sem Realizado. O valor só entra na conta do caixa depois.", ehHoje ? "Ver agenda" : null, function () { location.hash = "#agenda"; }));
-    }
+    if (c && !c.fechado_em && j.semRealizado && j.semRealizado.length) lista.push(cartaoSemRealizado(j));
     P.trocar(el.avisos, lista);
+  }
+
+  // Atendimentos do dia ainda sem Realizado: cada um com hora, barbeiro, cliente e serviço, e os três jeitos de
+  // resolver sem sair do caixa: Realizado (pergunta como pagou), Não realizado ou Abrir o atendimento (pedido da Dom Manolo, 02/12)
+  function cartaoSemRealizado(j) {
+    var lista = j.semRealizado;
+    var titulo = lista.length === 1 ? "1 atendimento sem Realizado" : lista.length + " atendimentos sem Realizado";
+    var linhas = lista.map(function (p) {
+      var realizar = h("button", { type: "button", class: "botao p principal", texto: "Realizado" });
+      realizar.onclick = function () { P.realizado(p, contextoDaAgenda(), realizar); };
+      var nao = h("button", { type: "button", class: "botao p", texto: "Não realizado" });
+      nao.onclick = function () { P.naoRealizado(p, contextoDaAgenda()); };
+      var abrir = h("button", { type: "button", class: "botao p", texto: "Abrir" });
+      abrir.onclick = function () { abrirAtendimento(p, abrir); };
+      return h("div", { class: "cx-pend" }, [
+        h("div", { class: "cx-pend-topo" }, [h("b", { texto: p.horario + " · " + (p.profissional || "sem barbeiro") }), h("span", { class: "valor", texto: p.valor == null ? "sem preço" : P.brl(p.valor) })]),
+        h("small", { texto: [p.cliente, p.servico].filter(Boolean).join(" · ") }),
+        h("div", { class: "cx-pend-acoes" }, [realizar, nao, abrir]),
+      ]);
+    });
+    return h("section", { class: "cartao cx-pendentes" }, [
+      h("h2", { texto: titulo + " (" + P.diaCurto(j.dia) + ")" }),
+      h("p", { class: "nota p", texto: "O valor só entra na conta do caixa depois de marcar Realizado. Resolva aqui mesmo, antes de fechar." }),
+      h("div", { class: "lista" }, linhas),
+    ]);
+  }
+
+  // Abrir o atendimento: a janela do atendimento (remarcar, trocar serviço, valor, cancelar...), sem sair do caixa
+  function abrirAtendimento(p, botao) {
+    P.acao(botao, P.api("/api/pedido?dia=" + p.dia).then(function (r) {
+      var achado = (r.pedidos || []).filter(function (x) { return x.id === p.id; })[0];
+      if (!achado) { P.toast("Este atendimento mudou. A tela foi atualizada.", "erro"); return carregar(); }
+      window.Quadro.abrirDetalhes(achado, contextoDaAgenda());
+    }).catch(function (e) { P.toast(e.message, "erro"); }));
+  }
+
+  // Como cada atendimento foi pago: enquanto o caixa está aberto, dá para corrigir (marcou Pix e foi dinheiro).
+  // Com o caixa fechado a lista não aparece: o fechamento guarda a foto do dia (reabra o caixa para corrigir).
+  function desenharEntradas(j, c) {
+    var lista = j.realizados || [];
+    el.entradas.hidden = !c || !!c.fechado_em || !lista.length;
+    if (el.entradas.hidden) return;
+    P.trocar(el.entradas, [
+      h("h2", { texto: "Como cada atendimento foi pago" }),
+      h("p", { class: "nota p", texto: "Marcou a forma errada? Toque em Mudar. Só vale com o caixa aberto: o dinheiro esperado na gaveta acompanha." }),
+      h("div", { class: "lista" }, lista.map(function (p) {
+        var mudar = h("button", { type: "button", class: "botao mini", texto: "Mudar" });
+        mudar.onclick = function () { mudarForma(p, mudar); };
+        return h("div", { class: "cx-mov" }, [
+          h("span", { class: "hora", texto: p.horario }),
+          h("div", { class: "cresce" }, [h("b", { texto: p.cliente || "Cliente" }), h("small", { texto: [p.profissional, p.servico].filter(Boolean).join(" · ") })]),
+          h("span", { class: "cx-forma" }, [h("b", { texto: p.forma_pagamento ? P.formaNome(p.forma_pagamento) : "Sem forma" }), h("small", { texto: p.valor == null ? "sem preço" : P.brl(p.valor) })]),
+          mudar,
+        ]);
+      })),
+    ]);
+  }
+
+  function mudarForma(p, botao) {
+    P.perguntarForma("Como o cliente pagou?", [p.cliente, p.servico, p.valor == null ? "" : P.brl(p.valor)].filter(Boolean).join(" · ")).then(function (forma) {
+      if (!forma || forma === p.forma_pagamento) return;
+      P.acao(botao, P.api("/api/pedido", { metodo: "PATCH", corpo: { id: p.id, forma_pagamento: forma } })
+        .then(function () { P.toast("Pagamento mudado para " + P.formaNome(forma) + ".", "ok"); return carregar(); })
+        .catch(function (e) { P.toast(e.message, "erro"); carregar(); }));
+    });
   }
 
   function desenharSemCaixa(j, ehHoje) {
@@ -284,20 +355,29 @@
 
   function fechar() {
     var esperado = dados.esperado;
-    var contado = campoValor("Dinheiro contado na gaveta (R$)", "");
+    var contado = campoValor("Dinheiro contado na gaveta: só notas e moedas (R$)", "");
     var fica = campoValor("Fica na gaveta de troco para o próximo dia (R$)", valorBr(dados.troco));
     var obs = campoTexto("Observação (opcional)", "Ex.: faltou o troco de um cliente", 300);
     var resultado = h("p", { class: "cx-resultado" });
+    var dica = h("p", { class: "nota p" });
     var recolhe = h("p", { class: "nota p" });
     var ficaMexido = false;
+    // Pix e cartão não passam pela gaveta: ficam à parte, para ninguém somar no dinheiro contado
+    var fora = [["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["sem", "Sem forma informada"]]
+      .filter(function (f) { return dados.entradas[f[0]]; })
+      .map(function (f) { return f[1] + " " + P.brl(dados.entradas[f[0]]); });
+    var foraTotal = r2(dados.entradas.pix + dados.entradas.debito + dados.entradas.credito);
     function atualizar() {
       var c = numero(contado.input.value), f = numero(fica.input.value);
       var contou = c !== null && !isNaN(c);
+      dica.textContent = "";
       if (!contou) { resultado.textContent = "O sistema espera " + P.brl(esperado) + " na gaveta."; resultado.className = "cx-resultado"; }
       else {
         var dif = r2(c - esperado);
         resultado.textContent = "O sistema esperava " + P.brl(esperado) + ": " + textoDiferenca(dif) + ".";
         resultado.className = "cx-resultado " + (dif === 0 ? "ok" : "alerta");
+        // Sobrou justamente o valor do Pix e do cartão: quase certo que somaram o que entrou na conta
+        if (foraTotal > 0 && dif > 0 && Math.abs(dif - foraTotal) < 0.01) dica.textContent = "Sobrou o mesmo valor do Pix e do cartão. Conte só o dinheiro (notas e moedas) que está na gaveta.";
       }
       recolhe.textContent = !contou || f === null || isNaN(f) ? "" : f > c ? "O troco que fica não pode passar do dinheiro contado."
         : "Você recolhe " + P.brl(r2(c - f)) + " (guarda ou leva) e deixa " + P.brl(f) + " na gaveta.";
@@ -310,14 +390,17 @@
     });
     fica.input.addEventListener("input", function () { ficaMexido = true; atualizar(); });
     atualizar();
-    var pendentes = dados.pendentes ? h("p", { class: "aviso-faixa alerta", texto: (dados.pendentes === 1 ? "1 atendimento ainda está" : dados.pendentes + " atendimentos ainda estão") + " sem Realizado: o valor fica de fora deste fechamento." }) : null;
+    var pendentes = dados.pendentes ? h("p", { class: "aviso-faixa alerta", texto: (dados.pendentes === 1 ? "1 atendimento ainda está" : dados.pendentes + " atendimentos ainda estão") + " sem Realizado (a lista está no alto da tela): o valor fica de fora deste fechamento." }) : null;
     P.janela({
       titulo: dados.dia === dados.hoje ? "Fechar o caixa" : "Fechar o caixa de " + P.dataBr(dados.dia),
       conteudo: h("div", { class: "grade" }, [
-        h("p", { class: "nota p", texto: "Conte todo o dinheiro da gaveta: notas e moedas." }),
+        h("p", { class: "nota p", texto: "A gaveta tem só dinheiro em espécie: conte as notas e as moedas. Pix e cartão entram direto na conta e não entram nesta conta." }),
+        h("div", { class: "cx-linhas" }, [linha("Deve ter na gaveta", esperado)]),
+        fora.length ? h("p", { class: "nota p", texto: "Fora da gaveta, não conte: " + fora.join(" · ") + "." }) : null,
         pendentes,
         contado.label,
         resultado,
+        dica,
         fica.label,
         recolhe,
         obs.label,
@@ -343,5 +426,5 @@
       .then(function (ok) { if (ok) enviar({ acao: "apagar-movimento", id: m.id }, "Registro apagado."); });
   }
 
-  window.Caixa = { montar: montar, carregar: carregar, _: { numero: numero, textoDiferenca: textoDiferenca } };
+  window.Caixa = { montar: montar, carregar: carregar, configurar: configurar, _: { numero: numero, textoDiferenca: textoDiferenca } };
 })();

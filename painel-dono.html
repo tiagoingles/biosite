@@ -305,6 +305,7 @@
     mostrarProtese(!!(d.barbearia && d.barbearia.protese_ativa));
     window.Protese.configurar({ barbearia: ctx.barbearia, site: siteBarbearia, ctx: ctx });
     window.Espera.configurar({ barbearia: ctx.barbearia, ctx: ctx });
+    window.Caixa.configurar({ ctx: ctx });
     window.Premium.configurar({ barbearia: ctx.barbearia, site: siteBarbearia });
     window.Clientes.configurar({ dono: true, barbearia: ctx.barbearia, site: siteBarbearia, extra: window.Premium.cartao() });
     P.abas(function (aba) {

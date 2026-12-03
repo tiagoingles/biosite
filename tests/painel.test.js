@@ -254,6 +254,7 @@ test("forma de pagamento: realizado grava a forma; dá para corrigir depois; for
     ...A.rotasDeConta(),
     { metodo: "GET", padrao: /rest[/]v1[/]pedidos[?]id=eq[.]/, resposta: () => ({ corpo: [atual] }) },
     { metodo: "GET", padrao: /rest[/]v1[/]profissionais[?]id=eq[.]/, resposta: { corpo: [{ comissao_pct: 40 }] } },
+    { metodo: "GET", padrao: /rest[/]v1[/]caixas[?]/, resposta: { corpo: [] } }, // o caixa do dia não foi fechado: corrigir a forma vale
     { metodo: "PATCH", padrao: /rest[/]v1[/]pedidos[?]id=eq[.]/, resposta: (u, o, corpo) => ({ corpo: [{ ...atual, ...corpo }] }) },
   ]);
   let r = await A.chamar(pedido, { metodo: "PATCH", corpo: { id: UUIDS.pedido, status: "realizado", forma_pagamento: "pix" }, token: "token-dono" });

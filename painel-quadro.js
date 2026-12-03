@@ -482,5 +482,5 @@
     } catch (e) { return novo || "quadro"; }
   }
 
-  window.Quadro = { desenhar: desenhar, modo: modo, arrastando: function () { return !!arraste; }, telaCheia: function () { return !!cheioAtual; }, fecharTelaCheia: fecharTelaCheia, _: { faixa: faixa, sombras: sombras, hm: hm, min: min } };
+  window.Quadro = { desenhar: desenhar, abrirDetalhes: abrirDetalhes, modo: modo, arrastando: function () { return !!arraste; }, telaCheia: function () { return !!cheioAtual; }, fecharTelaCheia: fecharTelaCheia, _: { faixa: faixa, sombras: sombras, hm: hm, min: min } };
 })();

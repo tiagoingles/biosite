@@ -30,6 +30,8 @@ let pedidos = [
   P({ horario: "14:00", horario_fim: "14:30", duracao_min: 30, servico: "Barba tradicional", cliente: "Marcos Vinícius", status: "pendente", valor: 25, observacao: "Prefiro máquina 2 nas laterais" }),
   P({ dia: somaDias(hoje, 1), horario: "16:00", horario_fim: "16:30", duracao_min: 30, servico: "Corte social", cliente: "André Costa", status: "pendente", valor: 35, profissional: "Rafael", profissional_id: "b2" }),
   P({ horario: "15:00", cliente: "Lucas Almeida", status: "recusado" }),
+  // Começa quando o expediente do Bruno acaba (09:00–18:00): o caso da Dom Manolo em 02/12, que não aparecia fácil
+  P({ horario: "18:00", horario_fim: "19:00", duracao_min: 60, servico: "Barba + Cabelo", cliente: "Edu Teixeira", status: "confirmado", valor: 55 }),
   P({ dia: somaDias(hoje, -1), horario: "17:00", horario_fim: "17:30", duracao_min: 30, cliente: "Diego Ramos", status: "confirmado", valor: 35 }),
   // Assinante do clube: não paga no balcão, comissão fixa
   P({ horario: "16:30", horario_fim: "17:10", cliente: "Pedrinho", status: "confirmado", valor: 0, comissao_valor: 15, clube_assinante_id: "a1", clube_assinantes: { nome: "Pedro Henrique" } }),

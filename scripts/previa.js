@@ -204,7 +204,7 @@ const servidor = http.createServer(async (req, res) => {
       if (metodo === "GET" && q.realizados === "1") return json(res, 200, { pedidos: pedidos.filter((p) => ["realizado", "nao_realizado"].includes(p.status)) });
       if (metodo === "GET") return json(res, 200, { pedidos: pedidos.filter((p) => p.dia === q.dia) });
       const p = pedidos.find((x) => x.id === b.id);
-      if (metodo === "PATCH" && p) { if (b.status) { p.status = b.status; p.motivo = b.motivo || null; } if (b.valor !== undefined) p.valor = b.valor ? Number(String(b.valor).replace(",", ".")) : null; return json(res, 200, { pedido: p }); }
+      if (metodo === "PATCH" && p) { if (b.status) { p.status = b.status; p.motivo = b.motivo || null; } if (b.forma_pagamento !== undefined) p.forma_pagamento = b.forma_pagamento || null; if (b.valor !== undefined) p.valor = b.valor ? Number(String(b.valor).replace(",", ".")) : null; return json(res, 200, { pedido: p }); }
       // Série (fase 36): "este e os próximos" cancela também as próximas datas
       if (b.acao === "cancelar" && p && b.serie === "proximos" && p.serie_id) {
         const lista = pedidos.filter((x) => x.serie_id === p.serie_id && x.dia >= p.dia && ["pendente", "confirmado", "avulso"].includes(x.status));

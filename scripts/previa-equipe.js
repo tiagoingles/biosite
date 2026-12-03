@@ -246,7 +246,11 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         }
         const c = calcularCaixa(D.caixaPrev, caixaMovPrev, doDia, []);
         const movimentos = caixaMovPrev.map((m) => ({ ...m, profissional: m.profissional_id ? (equipe.find((p) => p.id === m.profissional_id) || {}).nome || "Barbeiro" : null }));
-        return json(res, 200, { ...comuns, dia: hoje, caixa: D.caixaPrev, movimentos, ...c, pendentes: doDia.filter((p) => p.status === "confirmado" || p.status === "avulso").length });
+        // Como a tela do caixa recebe: os sem Realizado (para resolver ali mesmo) e os realizados (forma de pagamento)
+        const linha = (p) => ({ id: p.id, status: p.status, dia: p.dia, horario: p.horario.slice(0, 5), horario_fim: String(p.horario_fim || "").slice(0, 5), duracao_min: p.duracao_min, cliente: p.cliente, servico: p.servico, profissional: p.profissional, profissional_id: p.profissional_id, valor: p.valor == null ? null : Number(p.valor), forma_pagamento: p.forma_pagamento || null, clube_assinante_id: p.clube_assinante_id || null });
+        const semRealizado = doDia.filter((p) => p.status === "confirmado" || p.status === "avulso").map(linha).sort((a, b) => a.horario.localeCompare(b.horario));
+        const realizados = doDia.filter((p) => p.status === "realizado").map(linha).sort((a, b) => a.horario.localeCompare(b.horario));
+        return json(res, 200, { ...comuns, dia: hoje, caixa: D.caixaPrev, movimentos, ...c, pendentes: semRealizado.length, semRealizado, realizados });
       }
       if (q.area === "financeiro") {
         if (metodo === "GET") return json(res, 200, { ...financeiroPrevia(), plataforma: false });

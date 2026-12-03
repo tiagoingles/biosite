@@ -1320,6 +1320,9 @@
   P.agendar = function (ctx, padrao) { return marcar(ctx, padrao, "agendar"); };
   P.encaixe = function (ctx, padrao) { return marcar(ctx, padrao, "encaixe"); };
   P.trocarServico = trocarServico;
+  // A aba Caixa resolve os atendimentos sem Realizado com as mesmas janelas da agenda
+  P.realizado = realizado;
+  P.naoRealizado = naoRealizado;
   P.temposDosServicos = temposDosServicos; // a aba Espera usa para saber o tempo do serviço
   P.oferecerHorarios = oferecerHorarios;
   P.venderProduto = venderProduto;

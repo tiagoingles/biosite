@@ -274,12 +274,31 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
       // Produtos e estoque (lib/produtos.js): estado em memória da prévia
       if (q.area === "produtos") {
         const baixo = (p) => p.ativo && !p.variavel && p.estoque <= Math.max(0, p.minimo);
-        const lista = () => ({
-          dono: D.papel !== "barbeiro",
-          produtos: produtosPrev.map((p) => ({ ...p, baixo: baixo(p), ...(D.papel === "barbeiro" ? { custo: undefined, lucro: undefined } : { lucro: p.custo == null ? null : Math.round((p.preco - p.custo) * 100) / 100 }) })),
-          baixos: produtosPrev.filter(baixo).map((p) => ({ id: p.id, nome: p.nome, estoque: p.estoque })),
-          hoje: { unidades: vendasPrev.length, bruto: vendasPrev.reduce((t, v) => t + v, 0) },
-        });
+        const r2 = (n) => Math.round(n * 100) / 100;
+        const dosDia = () => vendasVariaveisPrev.filter((v) => v.dia === hoje);
+        const lista = () => {
+          // Igual ao servidor (fase 45): o dono vê a prótese separada ("hojeProtese"); o barbeiro vê tudo o que vendeu
+          const protese = dosDia();
+          const vendido = r2(protese.reduce((t, v) => t + v.preco_unit, 0)), custo = r2(protese.reduce((t, v) => t + v.custo_unit, 0));
+          const balcao = vendasPrev.reduce((t, v) => t + v, 0);
+          return {
+            dono: D.papel !== "barbeiro",
+            produtos: produtosPrev.map((p) => ({ ...p, baixo: baixo(p), ...(D.papel === "barbeiro" ? { custo: undefined, lucro: undefined } : { lucro: p.custo == null ? null : Math.round((p.preco - p.custo) * 100) / 100 }) })),
+            baixos: produtosPrev.filter(baixo).map((p) => ({ id: p.id, nome: p.nome, estoque: p.estoque })),
+            hoje: D.papel === "barbeiro" ? { unidades: vendasPrev.length + protese.length, bruto: r2(balcao + vendido) } : { unidades: vendasPrev.length, bruto: r2(balcao) },
+            ...(D.papel === "barbeiro" ? {} : { hojeProtese: { vendas: protese.length, unidades: protese.length, vendido, custo, lucro: r2(vendido - custo) } }),
+          };
+        };
+        // Vendas de preço variável de um mês, para a aba Prótese (fase 45): as do Financeiro da prévia e as feitas agora
+        if (metodo === "GET" && q.variaveis) {
+          if (D.papel === "barbeiro") return json(res, 403, { message: "Só o dono vê as vendas e o lucro da prótese." });
+          const atual = hoje.slice(0, 7), mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.mes || "") && q.mes <= atual ? q.mes : atual;
+          const produtos = produtosPrev.filter((p) => p.variavel).map((p) => ({ id: p.id, nome: p.nome, ativo: p.ativo }));
+          if (!produtos.length) return json(res, 200, { temVariaveis: false, mes, atual, produtos: [], totais: { vendas: 0, unidades: 0, vendido: 0, custo: 0, lucro: 0 }, vendas: [] });
+          const vendas = financeiroPrevia().variaveis.vendas.filter((v) => v.dia.slice(0, 7) === mes);
+          const totais = vendas.reduce((t, v) => ({ vendas: t.vendas + 1, unidades: t.unidades + v.unidades, vendido: r2(t.vendido + v.vendeuPor * v.unidades), custo: r2(t.custo + v.pegouPor * v.unidades), lucro: r2(t.lucro + v.lucro) }), { vendas: 0, unidades: 0, vendido: 0, custo: 0, lucro: 0 });
+          return json(res, 200, { temVariaveis: true, mes, atual, produtos, totais, vendas });
+        }
         if (metodo === "GET") return json(res, 200, lista());
         const p = produtosPrev.find((x) => x.id === b.id);
         if (b.acao === "criar") { produtosPrev.push({ id: "pr" + D.seq++, nome: b.nome, custo: Number(String(b.custo).replace(",", ".")) || null, preco: Number(String(b.preco).replace(",", ".")) || 0, estoque: Number(b.estoque) || 0, minimo: Number(b.minimo) || 0, foto: "", ativo: true, variavel: b.preco_variavel === true }); return json(res, 201, { ok: true }); }
@@ -297,7 +316,6 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           // Igual ao servidor: "Pegou por" (custo) e "Vendeu por" (preço) são obrigatórios; sem estoque; abaixo do custo pode
           const custo = valorPrevia(b.custo, null), preco = valorPrevia(b.preco, null);
           if (custo == null || preco == null || Number.isNaN(custo) || Number.isNaN(preco)) return json(res, 400, { message: "Informe por quanto você pegou e por quanto vendeu, um valor de 0 a 100.000." });
-          vendasPrev.push(preco);
           vendasVariaveisPrev.push({ id: "pv" + D.seq++, produto_id: p.id, dia: hoje, criado_em: new Date().toISOString(), quantidade: -1, preco_unit: preco, custo_unit: custo, forma_pagamento: b.forma_pagamento || null, cliente_id: cli ? cli.id : null });
           compra(preco, 1);
           return json(res, 201, { estoque: 0, baixo: false, semEstoque: false, ...(D.papel === "barbeiro" ? {} : { lucro: Math.round((preco - custo) * 100) / 100 }), ...(cli ? { cliente: cli.nome } : {}) });

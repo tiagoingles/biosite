@@ -132,11 +132,14 @@
 
   // ---------- vender produto no balcão (lib/produtos.js) ----------
   // O barbeiro vende em nome dele; o estoque baixa sozinho e o dono recebe o aviso quando chega ao mínimo
-  function venderProduto(ctx) {
+  // opcoes (opcional): { soVariaveis: só os produtos de preço variável, a prótese; titulo; aoVender: roda depois da venda }.
+  // A aba Prótese usa soVariaveis (fase 45): o botão "Vender prótese" abre esta mesma janela, só com a prótese.
+  function venderProduto(ctx, opcoes) {
+    opcoes = opcoes || {};
     P.api("/api/equipe?area=produtos").then(function (j) {
-      var ativos = j.produtos.filter(function (p) { return p.ativo; });
+      var ativos = j.produtos.filter(function (p) { return p.ativo && (!opcoes.soVariaveis || p.variavel); });
       if (!ativos.length) {
-        P.janela({ titulo: "Nenhum produto cadastrado", conteudo: h("p", { class: "nota", texto: ctx.dono ? "Cadastre os produtos no Financeiro, em Produtos e estoque." : "O dono ainda não cadastrou os produtos que a barbearia vende." }), acoes: [{ texto: "Entendi", classe: "principal", valor: "ok" }] });
+        P.janela({ titulo: opcoes.soVariaveis ? "Nenhuma prótese cadastrada" : "Nenhum produto cadastrado", conteudo: h("p", { class: "nota", texto: opcoes.soVariaveis ? "Cadastre a prótese no Financeiro, em Produtos e estoque, marcando \"Custo e preço mudam a cada venda\"." : ctx.dono ? "Cadastre os produtos no Financeiro, em Produtos e estoque." : "O dono ainda não cadastrou os produtos que a barbearia vende." }), acoes: [{ texto: "Entendi", classe: "principal", valor: "ok" }] });
         return;
       }
       var sel = h("select", { "aria-label": "Produto" }, ativos.map(function (p) { return h("option", { value: p.id, texto: p.nome + (p.variavel ? " · preço variável" :" · " + P.brl(p.preco) + (p.estoque <= 0 ? " · sem estoque" : " · " + p.estoque + " em estoque")) }); }));
@@ -213,7 +216,7 @@
       // Enter não pode fechar a janela com o que a pessoa digitou
       [cliente, novoTel].forEach(function (x) { x.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); }); });
       P.janela({
-        titulo: "Vender produto",
+        titulo: opcoes.titulo || "Vender produto",
         validar: function () {
           var pv = escolhido();
           if (pv && pv.variavel) {
@@ -229,14 +232,17 @@
           return forma.value ? "" : "Escolha a forma de pagamento.";
         },
         conteudo: h("div", { class: "grade" }, [
-          h("label", { class: "campo" }, ["Produto", sel]),
+          // Só uma prótese cadastrada: não há o que escolher, então mostra o nome em vez da lista
+          opcoes.soVariaveis && ativos.length === 1 ? h("p", { class: "nota p", texto: "Produto: " + ativos[0].nome }) : h("label", { class: "campo" }, ["Produto", sel]),
           caixaValores,
           caixaQtd,
           ctx.dono ? h("label", { class: "campo" }, ["Cliente (opcional)", cliente]) : null,
           ctx.dono ? sugestoes : null,
           ctx.dono ? novoBox : null,
           h("label", { class: "campo" }, ["Forma de pagamento", forma]),
-          j.hoje && j.hoje.unidades ? h("p", { class: "nota p", texto: "Hoje: " + j.hoje.unidades + " vendido(s), " + P.brl(j.hoje.bruto) + "." }) : null,
+          // Os números de hoje: a prótese fica separada dos demais produtos (só o dono vê o que foi da prótese)
+          !opcoes.soVariaveis && j.hoje && j.hoje.unidades ? h("p", { class: "nota p", texto: "Hoje: " + j.hoje.unidades + " vendido(s), " + P.brl(j.hoje.bruto) + "." }) : null,
+          j.hojeProtese && j.hojeProtese.unidades ? h("p", { class: "nota p", texto: (opcoes.soVariaveis ? "Hoje: " : "Prótese hoje: ") + j.hojeProtese.unidades + " vendida(s), " + P.brl(j.hojeProtese.vendido) + "." }) : null,
         ]),
         acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Registrar venda", classe: "principal", valor: "ok" }],
       }).then(function (r) {
@@ -251,6 +257,7 @@
             var lucro = x.lucro == null ? "" : (x.lucro >= 0 ? " Lucro de " : " Prejuízo de ") + P.brl(Math.abs(x.lucro)) + ".";
             P.toast("Venda registrada" + (p ? ": " + p.nome : "") + (paraQuem ? " para " + paraQuem + (cliNovo ? " (cliente novo)" : "") : "") + "." + lucro + (x.baixo ? (ctx.dono ? " Estoque baixo: hora de repor." : " Estoque baixo: avise o dono.") : ""), "ok");
             if (ctx.recarregar) ctx.recarregar();
+            if (opcoes.aoVender) opcoes.aoVender(x);
           }).catch(function (e) { P.toast(e.message, "erro"); });
         };
         if (!cliNovo) { vender(); return; }

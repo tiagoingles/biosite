@@ -1,9 +1,11 @@
 // Aba Prótese do painel do dono (lib/protese.js): ficha de cada cliente de prótese capilar, próxima manutenção,
 // lembrete pronto no WhatsApp, horários livres para mandar e o histórico das manutenções.
+// Também tem o cartão "Vendas de prótese" (fase 45): vender a peça, o que foi vendido no mês, o custo e o lucro, separados dos
+// demais produtos. Só aparece em barbearia com produto de preço variável (lib/produtos.js, GET ?variaveis=1).
 (function () {
   "use strict";
   var P = window.Painel, h = P.h;
-  var op = {}, raiz = null, el = {}, dados = null;
+  var op = {}, raiz = null, el = {}, dados = null, vendas = null, mesVendas = "";
   var STATUS = { atrasada: ["Atrasada", "alerta"], vence: ["Vence logo", "info"], em_dia: ["Em dia", "ok"], sem_data: ["Sem data", "neutro"] };
 
   function api(corpo) { return P.api("/api/equipe?area=protese", corpo ? { corpo: corpo } : undefined); }
@@ -26,10 +28,12 @@
     raiz = alvo;
     el.kpis = h("div", { class: "kpis larga" }, [h("div", { class: "esqueleto" }), h("div", { class: "esqueleto" }), h("div", { class: "esqueleto" })]);
     el.lista = h("div", { class: "lista" }, h("div", { class: "esqueleto" }));
+    el.vendas = h("section", { class: "cartao larga", hidden: true });
     var nova = h("button", { type: "button", class: "botao p principal" }, [P.icone("mais_um"), "Nova ficha"]);
     nova.onclick = function () { formulario(null); };
     P.trocar(raiz, [
       el.kpis,
+      el.vendas,
       h("section", { class: "cartao larga" }, [
         h("div", { class: "cartao-topo" }, [h("h2", { texto: "Clientes de prótese" }), nova]),
         h("p", { class: "nota p", texto: "A próxima manutenção conta da última (ou da aplicação) mais o intervalo de cada cliente. Atendimento de prótese marcado como realizado na agenda já entra como manutenção." }),
@@ -40,8 +44,62 @@
 
   function kpi(rotulo, valor, sub) { return h("div", { class: "kpi" }, [h("span", { texto: rotulo }), h("b", { texto: valor }), h("small", { texto: sub })]); }
 
+  // ---------- vendas de prótese (produto de preço variável) ----------
+  var MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  function nomeDoMes(m) { return MESES[Number(m.slice(5, 7)) - 1] + " de " + m.slice(0, 4); }
+  // m: "AAAA-MM"; n meses para frente (ou para trás, se negativo)
+  function outroMes(m, n) {
+    var t = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + n;
+    return Math.floor(t / 12) + "-" + ("0" + ((t % 12) + 1)).slice(-2);
+  }
+  // Se a leitura falhar (ou a barbearia não tem produto de preço variável), o cartão fica escondido e o resto da aba segue igual
+  function carregarVendas() {
+    return P.api("/api/equipe?area=produtos&variaveis=1" + (mesVendas ? "&mes=" + mesVendas : ""))
+      .then(function (j) { vendas = j; mesVendas = j.mes === j.atual ? "" : j.mes; desenharVendas(); })
+      .catch(function () { el.vendas.hidden = true; });
+  }
+  function linhaVenda(v, varios) {
+    var det = [];
+    if (v.unidades > 1) det.push(v.unidades + " peças");
+    det.push("Pegou por " + P.brl(v.pegouPor), "vendeu por " + P.brl(v.vendeuPor));
+    if (v.forma) det.push(P.formaNome(v.forma));
+    if (varios) det.push(v.produto);
+    return h("div", { class: "pv-venda" }, [
+      h("div", { class: "pv-topo" }, [
+        h("b", { texto: P.dataBr(v.dia) + " · " + (v.cliente || "Sem cliente") }),
+        h("span", { class: "pv-lucro " + (v.lucro >= 0 ? "ganho" : "perda"), texto: (v.lucro >= 0 ? "Lucro " : "Prejuízo ") + P.brl(Math.abs(v.lucro)) }),
+      ]),
+      h("div", { class: "pv-det", texto: det.join(" · ") }),
+    ]);
+  }
+  function desenharVendas() {
+    var j = vendas;
+    el.vendas.hidden = !j || !j.temVariaveis;
+    if (el.vendas.hidden) return;
+    var t = j.totais;
+    var vender = h("button", { type: "button", class: "botao p principal" }, [P.icone("dinheiro"), "Vender prótese"]);
+    vender.onclick = function () { P.venderProduto(op.ctx, { soVariaveis: true, titulo: "Vender prótese", aoVender: carregarVendas }); };
+    var ant = h("button", { type: "button", class: "icone", "aria-label": "Mês anterior" }, P.icone("seta_esq"));
+    var prox = h("button", { type: "button", class: "icone", "aria-label": "Próximo mês" }, P.icone("seta_dir"));
+    prox.disabled = j.mes >= j.atual;
+    ant.onclick = function () { mesVendas = outroMes(j.mes, -1); carregarVendas(); };
+    prox.onclick = function () { mesVendas = outroMes(j.mes, 1); carregarVendas(); };
+    P.trocar(el.vendas, [
+      h("div", { class: "cartao-topo" }, [h("h2", { texto: "Vendas de prótese" }), vender]),
+      h("p", { class: "nota p", texto: "A prótese fica separada dos outros produtos. A cada venda você diz por quanto pegou e por quanto vendeu; o dinheiro continua entrando no Caixa e no Financeiro." }),
+      h("div", { class: "navdia" }, [ant, h("span", { class: "rotulo", texto: nomeDoMes(j.mes) }), prox]),
+      h("div", { class: "kpis tres" }, [
+        kpi("Vendido", P.brl(t.vendido), t.vendas === 1 ? "1 venda" : t.vendas + " vendas"),
+        kpi("Custo", P.brl(t.custo), "o que você pegou"),
+        kpi(t.lucro < 0 ? "Prejuízo" : "Lucro", P.brl(Math.abs(t.lucro)), "vendido menos custo"),
+      ]),
+      j.vendas.length ? h("div", { class: "lista" }, j.vendas.map(function (v) { return linhaVenda(v, j.produtos.length > 1); })) : P.vazio("💈", "Nenhuma venda de prótese em " + nomeDoMes(j.mes) + "."),
+    ]);
+  }
+
   function carregar() {
     if (!raiz) return Promise.resolve();
+    carregarVendas();
     return api().then(function (j) { dados = j; desenhar(); }).catch(function (e) { P.trocar(el.lista, P.vazio("⚠️", e.message)); });
   }
 

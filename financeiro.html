@@ -268,6 +268,7 @@ button.perigo{color:var(--erro)}
       ? "Faturamento = atendimentos realizados + mensalidades do clube (no dia em que você tocou em \"Recebi\"). Lucro = faturamento − comissões − gastos fixos (proporcionais aos dias do período) − compras de insumos."
       : "Faturamento = atendimentos realizados. Lucro = faturamento − comissões − gastos fixos (proporcionais aos dias do período) − compras de insumos.";
     if (j.temProdutos) $("notaFaturamento").textContent += " Produtos: o que foi vendido entra no faturamento e o preço de compra sai do lucro.";
+    if (j.temVariaveis) $("notaFaturamento").textContent += " Prótese: aparece separada dos produtos; o que foi vendido entra no faturamento e o que você pagou na peça sai do lucro.";
     if (j.temCaixa) $("notaFaturamento").textContent += " Caixa: o gasto pago com o dinheiro da gaveta sai do lucro, e a sobra ou a falta do fechamento entra.";
     ["dia", "semana", "ultimos30", "mes", "trimestre"].forEach(function (k) {
       var p = j.resumo[k];
@@ -282,8 +283,16 @@ button.perigo{color:var(--erro)}
       }
       if (j.temProdutos) {
         if (!j.temClube) linhas.push(["Atendimentos", p.faturamento]);
-        linhas.push(["Produtos vendidos" + (p.produtosVendidos ? " (" + p.produtosVendidos + ")" : ""), p.produtos]);
-        linhas.push(["Custo dos produtos", p.custoProdutos]);
+        // A prótese (preço variável) aparece separada dos demais produtos; as duas partes entram no lucro
+        var comuns = p.comuns || { unidades: p.produtosVendidos, vendido: p.produtos, custo: p.custoProdutos };
+        if (j.temProdutosComuns || !j.temVariaveis) {
+          linhas.push(["Produtos vendidos" + (comuns.unidades ? " (" + comuns.unidades + ")" : ""), comuns.vendido]);
+          linhas.push(["Custo dos produtos", comuns.custo]);
+        }
+        if (j.temVariaveis && p.protese) {
+          linhas.push(["Prótese vendida" + (p.protese.unidades ? " (" + p.protese.unidades + ")" : ""), p.protese.vendido]);
+          linhas.push(["Custo da prótese", p.protese.custo]);
+        }
       }
       linhas.push(["Comissões", p.comissoes], ["Gastos fixos", p.gastosFixos], ["Insumos comprados", p.insumosComprados]);
       // Caixa: gasto pago com o dinheiro da gaveta sai do lucro; sobra ou falta do fechamento entra

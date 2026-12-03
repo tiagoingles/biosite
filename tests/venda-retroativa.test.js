@@ -116,7 +116,9 @@ test("banco: a fase 47 deixa a venda ter a data de um dia que passou, sem mudar 
 
 test("telas: o dono tem a Data da venda em Vender produto, na prótese e no Financeiro, e Reabrir o caixa vale para um dia que passou", () => {
   const hoje = ler("painel-agenda.js");
-  assert.match(hoje, /type: "date", value: P\.hoje\(\), min: maisAntiga, max: P\.hoje\(\)/);
+  // Começa em hoje; a aba Caixa (fase 49) abre já com o dia do caixa aberto, dentro dos mesmos 60 dias
+  assert.match(hoje, /var diaInicial = opcoes\.dia && opcoes\.dia >= maisAntiga && opcoes\.dia <= P\.hoje\(\) \? opcoes\.dia : P\.hoje\(\);/);
+  assert.match(hoje, /type: "date", value: diaInicial, min: maisAntiga, max: P\.hoje\(\)/);
   assert.match(hoje, /P\.somaDias\(P\.hoje\(\), -60\)/, "a mesma regra de 60 dias do servidor");
   assert.match(hoje, /ctx\.dono \? h\("label", \{ class: "campo" \}, \["Data da venda", dataVenda\]\) : null/, "só o dono vê o campo");
   assert.match(hoje, /if \(ctx\.dono && dataVenda\.value && dataVenda\.value !== P\.hoje\(\)\) corpo\.dia = dataVenda\.value;/, "hoje não manda dia");

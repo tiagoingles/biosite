@@ -83,7 +83,7 @@ test("caixa na tela: lista os atendimentos sem Realizado com três jeitos de res
   assert.ok(aba.includes("recarregar: function () { if (c.recarregar) c.recarregar(); carregar(); }"), "depois de resolver, o caixa recarrega");
   assert.ok(aba.includes("Dinheiro contado na gaveta: só notas e moedas") && aba.includes("Fora da gaveta, não conte:"), "fechamento: a gaveta é só dinheiro; Pix e cartão à parte");
   assert.ok(aba.includes("Sobrou o mesmo valor do Pix e do cartão"), "avisa quando somaram o Pix no dinheiro contado");
-  assert.ok(aba.includes("function mudarForma") && aba.includes("forma_pagamento: forma") && aba.includes("c.fechado_em"), "corrigir a forma de pagamento, só com o caixa aberto");
+  assert.ok(aba.includes("function ajustarAtendimento") && aba.includes("corpo.forma_pagamento = r.forma") && aba.includes("c.fechado_em"), "corrigir a forma de pagamento, só com o caixa aberto");
   assert.ok(!aba.includes('location.hash = "#agenda"'), "o aviso não depende mais de achar o dia na agenda");
   const ag = ler("painel-agenda.js");
   assert.ok(ag.includes("P.realizado = realizado;") && ag.includes("P.naoRealizado = naoRealizado;"), "a agenda empresta as janelas ao caixa");

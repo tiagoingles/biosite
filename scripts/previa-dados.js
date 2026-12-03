@@ -242,6 +242,10 @@ let produtosPrev = [
   { id: "pr4", nome: "Prótese capilar", custo: null, preco: 0, estoque: 0, minimo: 0, foto: "", ativo: true, variavel: true },
 ];
 let vendasPrev = [];
+// Vendas de produto do caixa da prévia (fase 49), no formato do banco: a aba Caixa lista, ajusta e desfaz. Já vem uma de hoje.
+const vendasCaixaPrev = [
+  { id: "vc1", produto_id: "pr2", dia: hoje, criado_em: hoje + "T14:20:00Z", quantidade: -2, preco_unit: 45, custo_unit: 22, forma_pagamento: "dinheiro", cliente_id: null, profissional_id: "b1" },
+];
 // Vendas feitas na prévia (já no formato do banco): vão para o Financeiro da prévia junto com as de mentira abaixo
 let vendasVariaveisPrev = [];
 // Compras de produto ligadas a um cliente (fase 44): a ficha do cliente mostra junto com as visitas. Já vem uma: o Thiago Moura (c2)
@@ -405,7 +409,7 @@ equipeGestao.forEach((p) => {
   if (horarioEst[p.id]) Object.defineProperties(p, { agendaSempre: { get: () => horarioEst[p.id].sempre, enumerable: true }, publicadoAte: { get: () => publicadoAtePrev(p.id), enumerable: true }, temPadrao: { get: () => padroesPrev.has(p.id), set: () => {}, enumerable: true } });
 });
 
-module.exports = { modoAgenda: "semana", aplicarHorarioPrev, voltarAoPadraoPrev, pararPrev, coberturaPrev, padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, consumoPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, financeiroPreviaDados, formPrev, produtosPrev, vendasPrev, vendasVariaveisPrev, comprasPrev, protesePrev, leads, painel, semana };
+module.exports = { modoAgenda: "semana", aplicarHorarioPrev, voltarAoPadraoPrev, pararPrev, coberturaPrev, padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, consumoPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, financeiroPreviaDados, formPrev, produtosPrev, vendasPrev, vendasCaixaPrev, vendasVariaveisPrev, comprasPrev, protesePrev, leads, painel, semana };
 Object.defineProperty(module.exports, "papel", { get: () => papel, set: (v) => { papel = v; }, enumerable: true });
 Object.defineProperty(module.exports, "googleAtivo", { get: () => googleAtivo, set: (v) => { googleAtivo = v; }, enumerable: true });
 Object.defineProperty(module.exports, "seq", { get: () => seq, set: (v) => { seq = v; }, enumerable: true });

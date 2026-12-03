@@ -3,7 +3,7 @@
 const CL = require("../lib/clientes");
 const AUTO = require("../lib/automacoes");
 const D = require("./previa-dados");
-const { PORTA, hoje, somaDias, caixaMovPrev, esperaPrev, pedidos, clubePlanos, clubeAssinantes, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, produtosPrev, vendasPrev, vendasVariaveisPrev, comprasPrev, protesePrev, semana } = D;
+const { PORTA, hoje, somaDias, caixaMovPrev, esperaPrev, pedidos, clubePlanos, clubeAssinantes, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, produtosPrev, vendasPrev, vendasCaixaPrev, vendasVariaveisPrev, comprasPrev, protesePrev, semana } = D;
 
 // Sempre responde (a última linha responde { ok: true }): quem chama só repassa o retorno.
 async function rotaEquipe({ res, q, metodo, b, json }) {
@@ -212,6 +212,14 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         const num = (v) => Number(String(v == null ? "" : v).replace(/[.]/g, "").replace(",", ".")) || 0;
         const doDia = pedidos.filter((p) => p.dia === hoje);
         const equipe = [{ id: "b1", nome: "Bruno" }, { id: "b2", nome: "Rafael" }];
+        // Vendas de produto de hoje, como o servidor manda para a tela (fase 49)
+        const vendasHoje = vendasCaixaPrev.filter((v) => v.dia === hoje);
+        const linhaVenda = (v) => {
+          const pr = produtosPrev.find((x) => x.id === v.produto_id) || {};
+          const un = Math.abs(v.quantidade);
+          const cli = v.cliente_id ? (D.clientesPrev.find((x) => x.id === v.cliente_id) || {}).nome || "" : "";
+          return { id: v.id, produto: pr.nome || "Produto", variavel: pr.variavel === true, unidades: un, precoUnit: v.preco_unit, custoUnit: pr.variavel ? v.custo_unit : null, valor: Math.round(un * v.preco_unit * 100) / 100, forma_pagamento: v.forma_pagamento || null, cliente: cli, criado_em: v.criado_em, profissional: v.profissional_id ? (equipe.find((p) => p.id === v.profissional_id) || {}).nome || "" : "" };
+        };
         if (metodo === "POST") {
           if (b.acao === "abrir") D.caixaPrev = { id: "cx1", dia: hoje, troco: num(b.troco), aberto_em: new Date().toISOString(), fechado_em: null, observacao: "" };
           if (b.acao === "movimento") {
@@ -225,7 +233,7 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
             D.taxasPrev = { debito: pct(b.debito), credito: pct(b.credito), parcelado: pct(b.parcelado) };
           }
           if (b.acao === "fechar") {
-            const c = calcularCaixa(D.caixaPrev, caixaMovPrev, doDia, []);
+            const c = calcularCaixa(D.caixaPrev, caixaMovPrev, doDia, vendasHoje);
             const contado = num(b.contado);
             const fica = b.ficaTroco == null || b.ficaTroco === "" ? Math.min(contado, c.troco) : num(b.ficaTroco);
             if (fica > contado) return json(res, 400, { message: "O troco que fica na gaveta não pode ser maior que o dinheiro contado." });
@@ -257,13 +265,13 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           const movimentos = antigo && antigo.por.despesa ? [{ id: "cm-a", tipo: "retirada", valor: 35, motivo: "Produto de limpeza", categoria: "despesa", profissional: null, criado_em: antigo.dia + "T17:12:00Z" }] : [];
           return json(res, 200, { ...comuns, dia: q.dia, caixa, movimentos, ...calcularCaixa(caixa, movimentos, [], []), entradas: antigo ? antigo.entradas : calcularCaixa(null, [], [], []).entradas, pendentes: 0 });
         }
-        const c = calcularCaixa(D.caixaPrev, caixaMovPrev, doDia, []);
+        const c = calcularCaixa(D.caixaPrev, caixaMovPrev, doDia, vendasHoje);
         const movimentos = caixaMovPrev.map((m) => ({ ...m, profissional: m.profissional_id ? (equipe.find((p) => p.id === m.profissional_id) || {}).nome || "Barbeiro" : null }));
         // Como a tela do caixa recebe: os sem Realizado (para resolver ali mesmo) e os realizados (forma de pagamento)
         const linha = (p) => ({ id: p.id, status: p.status, dia: p.dia, horario: p.horario.slice(0, 5), horario_fim: String(p.horario_fim || "").slice(0, 5), duracao_min: p.duracao_min, cliente: p.cliente, servico: p.servico, profissional: p.profissional, profissional_id: p.profissional_id, valor: p.valor == null ? null : Number(p.valor), forma_pagamento: p.forma_pagamento || null, clube_assinante_id: p.clube_assinante_id || null });
         const semRealizado = doDia.filter((p) => p.status === "confirmado" || p.status === "avulso").map(linha).sort((a, b) => a.horario.localeCompare(b.horario));
         const realizados = doDia.filter((p) => p.status === "realizado").map(linha).sort((a, b) => a.horario.localeCompare(b.horario));
-        return json(res, 200, { ...comuns, dia: hoje, caixa: D.caixaPrev, movimentos, ...c, pendentes: semRealizado.length, semRealizado, realizados });
+        return json(res, 200, { ...comuns, dia: hoje, caixa: D.caixaPrev, movimentos, ...c, pendentes: semRealizado.length, semRealizado, realizados, vendas: vendasHoje.map(linhaVenda) });
       }
       if (q.area === "financeiro") {
         if (metodo === "GET") return json(res, 200, { ...financeiroPrevia(), plataforma: false });
@@ -319,6 +327,31 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           return json(res, 200, { temVariaveis: true, mes, atual, produtos, totais, vendas });
         }
         if (metodo === "GET") return json(res, 200, lista());
+        // Ajustar e desfazer a venda pela aba Caixa (fase 49): só o dono e só com o caixa do dia aberto, como no servidor
+        if (b.acao === "ajustar-venda" || b.acao === "desfazer-venda") {
+          if (D.papel === "barbeiro") return json(res, 403, { message: "Só o dono cadastra produtos e mexe no estoque." });
+          const i = vendasCaixaPrev.findIndex((v) => v.id === b.id);
+          if (i < 0) return json(res, 404, { message: "Venda não encontrada." });
+          const v = vendasCaixaPrev[i];
+          const pr = produtosPrev.find((x) => x.id === v.produto_id) || {};
+          const un = Math.abs(v.quantidade);
+          if (D.caixaPrev && D.caixaPrev.dia === v.dia && D.caixaPrev.fechado_em) return json(res, 409, { message: "O caixa desse dia já foi fechado. Reabra o caixa desse dia (aba Caixa) para mexer na venda." });
+          if (b.acao === "desfazer-venda") {
+            vendasCaixaPrev.splice(i, 1);
+            if (!pr.variavel) pr.estoque += un;
+            return json(res, 200, { ok: true, produto: pr.nome, unidades: un, estoque: pr.variavel ? null : pr.estoque });
+          }
+          const preco = valorPrevia(b.preco, null);
+          if (preco == null || Number.isNaN(preco)) return json(res, 400, { message: "Valor inválido: use um número de 0 a 100.000. Ex.: 35,00" });
+          if (b.custo !== undefined) {
+            const cu = valorPrevia(b.custo, null);
+            if (cu == null || Number.isNaN(cu)) return json(res, 400, { message: "Pegou por inválido: use um número de 0 a 100.000. Ex.: 1500,00" });
+            v.custo_unit = cu;
+          }
+          v.preco_unit = preco;
+          if (b.forma_pagamento) v.forma_pagamento = b.forma_pagamento;
+          return json(res, 200, { ok: true, produto: pr.nome, unidades: un, valor: r2(un * preco), forma_pagamento: v.forma_pagamento });
+        }
         const p = produtosPrev.find((x) => x.id === b.id);
         if (b.acao === "criar") { produtosPrev.push({ id: "pr" + D.seq++, nome: b.nome, custo: Number(String(b.custo).replace(",", ".")) || null, preco: Number(String(b.preco).replace(",", ".")) || 0, estoque: Number(b.estoque) || 0, minimo: Number(b.minimo) || 0, foto: "", ativo: true, variavel: b.preco_variavel === true }); return json(res, 201, { ok: true }); }
         if (!p) return json(res, 404, { message: "Produto não encontrado." });
@@ -344,6 +377,7 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           const custo = valorPrevia(b.custo, null), preco = valorPrevia(b.preco, null);
           if (custo == null || preco == null || Number.isNaN(custo) || Number.isNaN(preco)) return json(res, 400, { message: "Informe por quanto você pegou e por quanto vendeu, um valor de 0 a 100.000." });
           vendasVariaveisPrev.push({ id: "pv" + D.seq++, produto_id: p.id, dia: diaVenda, criado_em: new Date().toISOString(), quantidade: -1, preco_unit: preco, custo_unit: custo, forma_pagamento: b.forma_pagamento || null, cliente_id: cli ? cli.id : null });
+          vendasCaixaPrev.push({ id: "vc" + D.seq++, produto_id: p.id, dia: diaVenda, criado_em: new Date().toISOString(), quantidade: -1, preco_unit: preco, custo_unit: custo, forma_pagamento: b.forma_pagamento || null, cliente_id: cli ? cli.id : null, profissional_id: null });
           compra(preco, 1);
           return json(res, 201, { estoque: 0, baixo: false, semEstoque: false, ...(D.papel === "barbeiro" ? {} : { lucro: Math.round((preco - custo) * 100) / 100 }), dia: diaVenda, ...(cli ? { cliente: cli.nome } : {}) });
         }
@@ -352,6 +386,7 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           p.estoque -= n;
           // O "hoje" da tela só conta o que foi vendido hoje; venda de outro dia entra na ficha do cliente e no estoque
           if (diaVenda === hoje) for (let i = 0; i < n; i++) vendasPrev.push(p.preco);
+          vendasCaixaPrev.push({ id: "vc" + D.seq++, produto_id: p.id, dia: diaVenda, criado_em: new Date().toISOString(), quantidade: -n, preco_unit: p.preco, custo_unit: p.custo, forma_pagamento: b.forma_pagamento || null, cliente_id: cli ? cli.id : null, profissional_id: null });
           compra(p.preco, n);
           return json(res, 201, { estoque: p.estoque, baixo: baixo(p), dia: diaVenda, ...(cli ? { cliente: cli.nome } : {}) });
         }

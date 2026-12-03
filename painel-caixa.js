@@ -3,7 +3,8 @@
 // e reforços, e fecha contando a gaveta: mostra se bateu e pergunta quanto fica de troco para o próximo dia.
 // O Financeiro usa esses registros: despesa sai do lucro, vale aparece na comissão, sobra ou falta entra no lucro.
 // Também mostra o resultado do dia (de onde veio cada receita, cada custo e o lucro) e o dia a dia do mês com faturamento,
-// custo e lucro de cada dia (pedido do Tiago, 03/12).
+// custo e lucro de cada dia (pedido do Tiago, 03/12). Com o caixa aberto, o dono também ajusta o valor e a forma que o cliente
+// pagou em cada atendimento, registra uma venda de produto esquecida e ajusta ou desfaz uma venda (fase 49).
 (function () {
   "use strict";
   var P = window.Painel, h = P.h;
@@ -76,10 +77,11 @@
     el.movs = h("section", { class: "cartao", hidden: true });
     el.conta = h("section", { class: "cartao", hidden: true });
     el.entradas = h("section", { class: "cartao", hidden: true });
+    el.vendas = h("section", { class: "cartao", hidden: true });
     el.hist = h("section", { class: "cartao", hidden: true });
     el.resultado = h("section", { class: "cartao", hidden: true });
     el.dias = h("section", { class: "cartao", hidden: true });
-    P.trocar(raiz, [el.avisos, el.kpis, h("div", { class: "coluna" }, [el.principal, el.resultado, el.movs]), h("div", { class: "coluna" }, [el.conta, el.entradas, el.dias, el.hist])]);
+    P.trocar(raiz, [el.avisos, el.kpis, h("div", { class: "coluna" }, [el.principal, el.resultado, el.movs]), h("div", { class: "coluna" }, [el.conta, el.entradas, el.vendas, el.dias, el.hist])]);
   }
 
   function carregar() {
@@ -103,6 +105,7 @@
     else desenharAberto(j, c);
     desenharConta(c, r);
     desenharEntradas(j, c);
+    desenharVendas(j, c);
     desenharMovimentos(j, c);
     desenharResultado(j);
     desenharDias(j);
@@ -153,18 +156,19 @@
     }).catch(function (e) { P.toast(e.message, "erro"); }));
   }
 
-  // Como cada atendimento foi pago: enquanto o caixa está aberto, dá para corrigir (marcou Pix e foi dinheiro).
-  // Com o caixa fechado a lista não aparece: o fechamento guarda a foto do dia (reabra o caixa para corrigir).
+  // Como cada atendimento foi pago: enquanto o caixa está aberto, dá para corrigir a forma (marcou Pix e foi dinheiro) e o
+  // valor que o cliente de fato pagou (pedido do Tiago, 03/12). Com o caixa fechado a lista não aparece: o fechamento guarda
+  // a foto do dia (reabra o caixa para corrigir).
   function desenharEntradas(j, c) {
     var lista = j.realizados || [];
     el.entradas.hidden = !c || !!c.fechado_em || !lista.length;
     if (el.entradas.hidden) return;
     P.trocar(el.entradas, [
       h("h2", { texto: "Como cada atendimento foi pago" }),
-      h("p", { class: "nota p", texto: "Marcou a forma errada? Toque em Mudar. Só vale com o caixa aberto: o dinheiro esperado na gaveta acompanha." }),
+      h("p", { class: "nota p", texto: "O cliente pagou outro valor ou marcou a forma errada? Toque em Ajustar. Só vale com o caixa aberto: o dinheiro esperado na gaveta acompanha." }),
       h("div", { class: "lista" }, lista.map(function (p) {
-        var mudar = h("button", { type: "button", class: "botao mini", texto: "Mudar" });
-        mudar.onclick = function () { mudarForma(p, mudar); };
+        var mudar = h("button", { type: "button", class: "botao mini", texto: "Ajustar", "aria-label": "Ajustar o pagamento de " + (p.cliente || "Cliente") + " às " + p.horario });
+        mudar.onclick = function () { ajustarAtendimento(p, mudar); };
         return h("div", { class: "cx-mov" }, [
           h("span", { class: "hora", texto: p.horario }),
           h("div", { class: "cresce" }, [h("b", { texto: p.cliente || "Cliente" }), h("small", { texto: [p.profissional, p.servico].filter(Boolean).join(" · ") })]),
@@ -175,12 +179,106 @@
     ]);
   }
 
-  function mudarForma(p, botao) {
-    P.perguntarForma("Como o cliente pagou?", [p.cliente, p.servico, p.valor == null ? "" : P.brl(p.valor)].filter(Boolean).join(" · ")).then(function (forma) {
-      if (!forma || forma === p.forma_pagamento) return;
-      P.acao(botao, P.api("/api/pedido", { metodo: "PATCH", corpo: { id: p.id, forma_pagamento: forma } })
-        .then(function () { P.toast("Pagamento mudado para " + P.formaNome(forma) + ".", "ok"); return carregar(); })
+  // A mesma janela do Realizado: o valor cobrado (toca em "Mudar valor" se o cliente pagou outro) e a forma (o toque na forma salva)
+  function ajustarAtendimento(p, botao) {
+    var detalhe = [p.cliente, p.servico].filter(Boolean).join(" · ") + ". Pagou outro valor? Toque em Mudar valor e depois na forma de pagamento.";
+    P.perguntarForma("Como o cliente pagou?", detalhe, { valor: p.valor }).then(function (r) {
+      if (!r) return;
+      var corpo = { id: p.id };
+      if (r.forma !== p.forma_pagamento) corpo.forma_pagamento = r.forma;
+      if (r.valor !== undefined) corpo.valor = r.valor;
+      if (corpo.forma_pagamento === undefined && corpo.valor === undefined) return;
+      P.acao(botao, P.api("/api/pedido", { metodo: "PATCH", corpo: corpo })
+        .then(function (x) {
+          var novo = (x && x.pedido) || {};
+          var valor = novo.valor == null ? null : Number(novo.valor);
+          P.toast(corpo.valor !== undefined ? "Valor ajustado: " + (valor == null ? "sem preço" : P.brl(valor)) + " no " + P.formaNome(r.forma) + "." : "Pagamento mudado para " + P.formaNome(r.forma) + ".", "ok");
+          return carregar();
+        })
         .catch(function (e) { P.toast(e.message, "erro"); carregar(); }));
+    });
+  }
+
+  // Vendas de produto do dia (pedido do Tiago, 03/12): registrar uma venda esquecida e ajustar o valor e a forma ou desfazer
+  // uma venda, sem sair do caixa. Como os atendimentos, só com o caixa aberto: o fechamento guarda a foto do dia.
+  function desenharVendas(j, c) {
+    el.vendas.hidden = !c || !!c.fechado_em;
+    if (el.vendas.hidden) return;
+    var lista = j.vendas || [];
+    var nova = h("button", { type: "button", class: "botao p principal" }, [P.icone("mais_um"), "Registrar venda"]);
+    nova.onclick = function () { P.venderProduto(contextoDaAgenda(), { dia: j.dia }); };
+    P.trocar(el.vendas, [
+      h("div", { class: "cartao-topo" }, [h("h2", { texto: "Vendas de produtos" }), nova]),
+      h("p", { class: "nota p", texto: lista.length
+        ? "Vendeu por outro valor ou marcou a forma errada? Toque em Ajustar. Registrou por engano? Em Ajustar, toque em Desfazer venda."
+        : "Nenhuma venda de produto " + (j.dia === j.hoje ? "hoje" : "neste dia") + ". Esqueceu de registrar alguma? Toque em Registrar venda." }),
+      lista.length ? h("div", { class: "lista" }, lista.map(function (v) {
+        var aj = h("button", { type: "button", class: "botao mini", texto: "Ajustar", "aria-label": "Ajustar a venda de " + v.produto });
+        aj.onclick = function () { ajustarVenda(v); };
+        var quem = [v.cliente, v.profissional].filter(Boolean).join(" · ");
+        return h("div", { class: "cx-mov" }, [
+          h("span", { class: "hora", texto: v.criado_em ? hora(v.criado_em) : "" }),
+          h("div", { class: "cresce" }, [h("b", { texto: (v.unidades > 1 ? v.unidades + "× " : "") + v.produto }), quem ? h("small", { texto: quem }) : null]),
+          h("span", { class: "cx-forma" }, [h("b", { texto: v.forma_pagamento ? P.formaNome(v.forma_pagamento) : "Sem forma" }), h("small", { texto: P.brl(v.valor) })]),
+          aj,
+        ]);
+      })) : null,
+    ]);
+  }
+
+  // Ajustar a venda: o valor que o cliente pagou (por unidade, quando foram várias) e a forma; na prótese, também por quanto pegou.
+  // Produto ou quantidade errada: desfaz e registra de novo (a unidade volta para o estoque).
+  function ajustarVenda(v) {
+    var cadaUm = !v.variavel && v.unidades > 1;
+    var preco = campoValor(v.variavel ? "Vendeu por (R$)" : cadaUm ? "Valor de cada unidade (R$)" : "Valor pago (R$)", valorBr(v.precoUnit));
+    var custo = v.variavel ? campoValor("Pegou por, o custo (R$)", v.custoUnit == null ? "" : valorBr(v.custoUnit)) : null;
+    var total = h("p", { class: "nota p" });
+    function atualizarTotal() {
+      var n = numero(preco.input.value);
+      total.textContent = cadaUm && n != null && !isNaN(n) ? "Total: " + P.brl(r2(n * v.unidades)) + " (" + v.unidades + " × " + P.brl(n) + ")." : "";
+      total.hidden = !total.textContent;
+    }
+    preco.input.addEventListener("input", atualizarTotal);
+    atualizarTotal();
+    var forma = h("select", { "aria-label": "Forma de pagamento" }, [h("option", { value: "", texto: "Escolha" })].concat(P.FORMAS.map(function (f) { return h("option", { value: f[0], texto: f[1] }); })));
+    forma.value = v.forma_pagamento || "";
+    var oque = (v.unidades > 1 ? v.unidades + " unidades de " : "") + v.produto;
+    P.janela({
+      titulo: "Ajustar venda",
+      conteudo: h("div", { class: "grade" }, [
+        h("p", { class: "nota p", texto: [oque, v.cliente, v.criado_em ? "às " + hora(v.criado_em) : ""].filter(Boolean).join(" · ") }),
+        custo ? custo.label : null,
+        preco.label,
+        total,
+        h("label", { class: "campo" }, ["Forma de pagamento", forma]),
+        h("p", { class: "nota p", texto: "Produto ou quantidade errada? Toque em Desfazer venda e registre de novo." + (v.variavel ? "" : " Ao desfazer, " + (v.unidades > 1 ? "as unidades voltam" : "a unidade volta") + " para o estoque.") }),
+      ]),
+      acoes: [{ texto: "Desfazer venda", classe: "perigo", valor: "desfazer" }, { texto: "Voltar", valor: "cancelar" }, { texto: "Salvar", classe: "principal", valor: "ok" }],
+      validar: function (valor) {
+        if (valor !== "ok") return "";
+        var n = numero(preco.input.value);
+        if (n == null || isNaN(n) || n > 100000) return "Valor inválido. Ex.: 35,00";
+        if (custo) { var cu = numero(custo.input.value); if (cu == null || isNaN(cu) || cu > 100000) return "Pegou por inválido. Ex.: 1500,00"; }
+        return forma.value ? "" : "Escolha a forma de pagamento.";
+      },
+    }).then(function (r) {
+      if (r.valor === "desfazer") { desfazerVenda(v, oque); return; }
+      if (r.valor !== "ok") return;
+      var corpo = { acao: "ajustar-venda", id: v.id, forma_pagamento: forma.value, preco: preco.input.value.trim() };
+      if (custo) corpo.custo = custo.input.value.trim();
+      P.api("/api/equipe?area=produtos", { corpo: corpo })
+        .then(function (x) { P.toast("Venda ajustada: " + v.produto + ", " + P.brl(x.valor) + " no " + P.formaNome(x.forma_pagamento) + ".", "ok"); return carregar(); })
+        .catch(function (e) { P.toast(e.message, "erro"); carregar(); });
+    });
+  }
+
+  function desfazerVenda(v, oque) {
+    var some = "a venda sai do caixa, do Financeiro" + (v.cliente ? " e da ficha do cliente" : "") + (v.variavel ? "." : ", e o estoque volta.");
+    P.confirmar("Desfazer a venda?", oque + " (" + P.brl(v.valor) + "): " + some, "Desfazer venda", true).then(function (ok) {
+      if (!ok) return;
+      P.api("/api/equipe?area=produtos", { corpo: { acao: "desfazer-venda", id: v.id } })
+        .then(function () { P.toast("Venda desfeita: " + v.produto + ".", "ok"); return carregar(); })
+        .catch(function (e) { P.toast(e.message, "erro"); carregar(); });
     });
   }
 

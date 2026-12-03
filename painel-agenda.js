@@ -134,7 +134,8 @@
 
   // ---------- vender produto no balcão (lib/produtos.js) ----------
   // O barbeiro vende em nome dele; o estoque baixa sozinho e o dono recebe o aviso quando chega ao mínimo
-  // opcoes (opcional): { soVariaveis: só os produtos de preço variável, a prótese; titulo; aoVender: roda depois da venda }.
+  // opcoes (opcional): { soVariaveis: só os produtos de preço variável, a prótese; titulo; aoVender: roda depois da venda;
+  // dia: a data com que a venda já começa (a aba Caixa passa o dia do caixa aberto) }.
   // A aba Prótese usa soVariaveis (fase 45): o botão "Vender prótese" abre esta mesma janela, só com a prótese.
   function venderProduto(ctx, opcoes) {
     opcoes = opcoes || {};
@@ -151,7 +152,9 @@
       // exemplo, uma prótese que ficou marcada como serviço) escolhe a data, até 60 dias atrás (a mesma regra do servidor). O dinheiro
       // entra no caixa e no Financeiro daquele dia; se o caixa dele já fechou, o servidor pede para reabrir antes.
       var maisAntiga = P.somaDias(P.hoje(), -60);
-      var dataVenda = h("input", { type: "date", value: P.hoje(), min: maisAntiga, max: P.hoje(), "aria-label": "Data da venda" });
+      // opcoes.dia: a aba Caixa abre a janela já com o dia do caixa que está aberto na tela (fase 49)
+      var diaInicial = opcoes.dia && opcoes.dia >= maisAntiga && opcoes.dia <= P.hoje() ? opcoes.dia : P.hoje();
+      var dataVenda = h("input", { type: "date", value: diaInicial, min: maisAntiga, max: P.hoje(), "aria-label": "Data da venda" });
       // Produto de preço variável (a peça da prótese): sem estoque e sem preço fixo. A cada venda a pessoa diz por quanto
       // pegou (custo) e por quanto vendeu; as duas caixas começam vazias de propósito. A venda é de uma peça por vez.
       var pegou = h("input", { type: "text", inputmode: "decimal", maxlength: "12", placeholder: "0,00", autocomplete: "off", "aria-label": "Pegou por, em reais" });

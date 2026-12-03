@@ -45,6 +45,8 @@
     if (editavel) botao(secundarias, "Remarcar", "", "relogio", function () { remarcar(p, ctx); });
     // Trocar o serviço no mesmo horário (o do clube segue o plano do assinante)
     if (editavel && !p.clube_assinante_id && ctx.servicos && ctx.servicos.length) botao(secundarias, "Trocar serviço", "", "tesoura", function () { trocarServico(p, ctx); });
+    // Trocar o barbeiro (só o dono; vale também depois do horário e no já realizado: o cliente foi atendido por outro)
+    if ((editavel || p.status === "realizado") && ctx.dono && ctx.equipe && ctx.equipe.length > 1) botao(secundarias, "Trocar barbeiro", "", "equipe", function () { trocarBarbeiro(p, ctx); });
     if (editavel && p.status !== "pendente") botao(secundarias, "Lembrete", "", "whats", function () { P.abrirWhats(P.mensagem("lembrete", p, ctx.barbearia), telefoneDe(p)); });
     // Atendimento sem cadastro do cliente: cadastrar (pelo celular dele, no painel ou ligando a um cadastro)
     if (!p.cliente_id && !p.clube_assinante_id && ["confirmado", "avulso", "realizado"].indexOf(p.status) > -1 && window.Clientes) {
@@ -944,6 +946,41 @@
         P.api("/api/pedido", { corpo: corpo }).then(function (res) {
           var n = (res && res.pedido) || {};
           P.toast("Serviço trocado: " + (n.servico || corpo.servicos.join(" + ")) + " · " + P.duracao(n.duracao_min || corpo.duracao) + (n.valor != null ? " · " + P.brl(n.valor) : "") + ".", "ok");
+          ctx.recarregar();
+        }).catch(function (e) { P.sobrepor(e, function () { corpo.sobrepor = true; mandar(); }, erro); });
+      };
+      mandar();
+    });
+  }
+
+  // ---------- trocar o barbeiro (pedido da Dom Manolo, 02/12) ----------
+  // O cliente foi atendido por outro barbeiro: o dono troca, mesmo depois do horário. O dia, o horário e o serviço
+  // continuam; a comissão vai para o barbeiro novo. Só o dono (o painel do barbeiro não mostra o botão).
+  // Se o barbeiro novo já tem outro cliente nesse horário, o painel avisa e o dono pode marcar mesmo assim.
+  function trocarBarbeiro(p, ctx) {
+    var outros = (ctx.equipe || []).filter(function (e) { return e.id !== p.profissional_id; });
+    var sel = h("select", { name: "barbeiro", "aria-label": "Barbeiro" }, [h("option", { value: "", texto: "Escolha o barbeiro" })].concat(outros.map(function (e) { return h("option", { value: e.id, texto: e.nome }); })));
+    var realizado = p.status === "realizado";
+    var passou = p.dia < P.hoje() || (p.dia === P.hoje() && P.min(P.hm(p.horario)) < P.agoraMin());
+    P.janela({
+      titulo: "Trocar barbeiro",
+      conteudo: h("div", { class: "grade" }, [
+        h("p", { class: "nota p", texto: "Agora: " + (p.profissional || "sem barbeiro") + " · " + P.diaCurto(p.dia) + " às " + P.hm(p.horario) + " · " + p.servico + ". O dia, o horário e o serviço continuam os mesmos." }),
+        h("label", { class: "campo" }, [realizado || passou ? "Quem atendeu" : "Quem vai atender", sel]),
+        h("p", { class: "nota p", texto: realizado ? "A comissão deste atendimento passa para o barbeiro novo."
+          : passou ? "O horário já passou: use para registrar quem atendeu de verdade. A comissão vai para o barbeiro novo quando você marcar Realizado."
+          : "A comissão vai para o barbeiro novo quando o atendimento for realizado. O cliente não precisa aceitar nada: o horário não muda." }),
+      ]),
+      acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Trocar barbeiro", classe: "principal", valor: "ok" }],
+      validar: function () { return sel.value ? "" : "Escolha o barbeiro."; },
+    }).then(function (r) {
+      if (r.valor !== "ok") return;
+      var corpo = { acao: "barbeiro", id: p.id, profissionalId: sel.value };
+      // Barbeiro novo já com outro cliente nesse horário: o dono pode confirmar e deixar os dois (fase 34)
+      var mandar = function () {
+        P.api("/api/pedido", { corpo: corpo }).then(function (res) {
+          var n = (res && res.pedido) || {};
+          P.toast("Barbeiro trocado: agora é " + (n.profissional || "o barbeiro escolhido") + ".", "ok");
           ctx.recarregar();
         }).catch(function (e) { P.sobrepor(e, function () { corpo.sobrepor = true; mandar(); }, erro); });
       };

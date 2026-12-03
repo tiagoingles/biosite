@@ -254,6 +254,17 @@ const servidor = http.createServer(async (req, res) => {
         Object.assign(p, { servico: (b.servicos || []).join(" + "), valor, duracao_min: dur, horario_fim: String(Math.floor(fim / 60)).padStart(2, "0") + ":" + String(fim % 60).padStart(2, "0") });
         return json(res, 200, { pedido: p });
       }
+      // Trocar barbeiro: mesmo dia, horário e tempo, só muda quem atende (vale depois do horário; só o dono). O barbeiro novo
+      // já ocupado nesse horário: 409 e o dono pode marcar mesmo assim.
+      if (b.acao === "barbeiro" && p) {
+        if (D.papel === "barbeiro") return json(res, 403, { message: "Só o dono troca o barbeiro do atendimento." });
+        if (!["b1", "b2"].includes(b.profissionalId) || b.profissionalId === p.profissional_id) return json(res, 400, { message: "Escolha outro barbeiro." });
+        const nome = b.profissionalId === "b2" ? "Rafael" : "Bruno", ini = Number(p.horario.slice(0, 2)) * 60 + Number(p.horario.slice(3, 5)), dur = p.duracao_min || 30;
+        const conflito = !b.sobrepor && pedidos.find((x) => x.id !== p.id && x.dia === p.dia && x.profissional_id === b.profissionalId && ["pendente", "confirmado", "avulso", "realizado"].includes(x.status) && (() => { const a = Number(x.horario.slice(0, 2)) * 60 + Number(x.horario.slice(3, 5)); return a < ini + dur && ini < a + (x.duracao_min || 30); })());
+        if (conflito) return json(res, 409, { message: `${nome} já tem outro atendimento nesse horário (das ${conflito.horario.slice(0, 5)}).`, conflito: true, podeSobrepor: true });
+        Object.assign(p, { profissional_id: b.profissionalId, profissional: nome });
+        return json(res, 200, { pedido: p });
+      }
       // Conflito de horário (fase 34): o dono confirma e marca os dois no mesmo horário
       if ((b.acao === "avulso" || b.acao === "agendar") && !b.sobrepor && pedidos.some((x) => x.dia === b.dia && x.horario === b.horario && (x.profissional_id || "b1") === (b.profissionalId || "b1") && ["pendente", "confirmado", "avulso"].includes(x.status))) return json(res, 409, { message: "Este horário já está ocupado (das " + b.horario + ").", conflito: true, podeSobrepor: true });
       // Encaixe ou agendar (já confirmado), com ou sem repetição (fase 36) e com vários serviços (fase 37: b.itens,

@@ -3,7 +3,7 @@
 const CL = require("../lib/clientes");
 const AUTO = require("../lib/automacoes");
 const D = require("./previa-dados");
-const { PORTA, hoje, somaDias, caixaMovPrev, esperaPrev, pedidos, clubePlanos, clubeAssinantes, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, produtosPrev, vendasPrev, vendasVariaveisPrev, protesePrev, semana } = D;
+const { PORTA, hoje, somaDias, caixaMovPrev, esperaPrev, pedidos, clubePlanos, clubeAssinantes, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, produtosPrev, vendasPrev, vendasVariaveisPrev, comprasPrev, protesePrev, semana } = D;
 
 // Sempre responde (a última linha responde { ok: true }): quem chama só repassa o retorno.
 async function rotaEquipe({ res, q, metodo, b, json }) {
@@ -43,6 +43,8 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
               veioDe: c.id === "c11" ? "booksy" : null,
             },
             visitas: visitasDe(c.id).map(({ id, dia, horario, servico, profissional, status, valor }) => ({ id, dia, horario, servico, profissional, status, valor })),
+            // Produtos comprados (fase 44): vendas que o dono ligou a este cliente em "Vender produto"
+            produtos: comprasPrev.filter((x) => x.cliente_id === c.id).map(({ id, dia, produto, unidades, valor, forma }) => ({ id, dia, produto, unidades, valor, forma })),
             campanhas: c.id === "c2" ? [{ nome: campanhasPrev[campanhasPrev.length - 1].nome, enviado_em: campanhasPrev[campanhasPrev.length - 1].criado_em }] : [],
             anteriores: c.id === "c11" ? [
               { dia: somaDias(hoje, -70), horario: "10:00", servico: "Corte de cabelo degradê", profissional: "Bruno", status: "realizado", origem: "booksy" },
@@ -282,16 +284,25 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         const p = produtosPrev.find((x) => x.id === b.id);
         if (b.acao === "criar") { produtosPrev.push({ id: "pr" + D.seq++, nome: b.nome, custo: Number(String(b.custo).replace(",", ".")) || null, preco: Number(String(b.preco).replace(",", ".")) || 0, estoque: Number(b.estoque) || 0, minimo: Number(b.minimo) || 0, foto: "", ativo: true, variavel: b.preco_variavel === true }); return json(res, 201, { ok: true }); }
         if (!p) return json(res, 404, { message: "Produto não encontrado." });
+        // Cliente da venda (fase 44): só o dono, e só alguém da carteira. A compra vai para a ficha do cliente.
+        let cli = null;
+        if (b.acao === "vender" && b.clienteId) {
+          if (D.papel === "barbeiro") return json(res, 403, { message: "Só o dono liga a venda a um cliente da carteira." });
+          cli = D.clientesPrev.find((x) => x.id === b.clienteId);
+          if (!cli) return json(res, 404, { message: "Cliente não encontrado." });
+        }
+        const compra = (preco, n) => { if (cli) comprasPrev.push({ id: "cp" + D.seq++, cliente_id: cli.id, dia: hoje, produto: p.nome, unidades: n, valor: Math.round(preco * n * 100) / 100, forma: b.forma_pagamento || null }); };
         if (b.acao === "estoque") { if (p.variavel) return json(res, 409, { message: p.nome + " não usa estoque: o custo e o preço são informados a cada venda." }); p.estoque += Number(b.quantidade) || 0; return json(res, 200, { estoque: p.estoque, baixo: baixo(p) }); }
         if (b.acao === "vender" && p.variavel) {
           // Igual ao servidor: "Pegou por" (custo) e "Vendeu por" (preço) são obrigatórios; sem estoque; abaixo do custo pode
           const custo = valorPrevia(b.custo, null), preco = valorPrevia(b.preco, null);
           if (custo == null || preco == null || Number.isNaN(custo) || Number.isNaN(preco)) return json(res, 400, { message: "Informe por quanto você pegou e por quanto vendeu, um valor de 0 a 100.000." });
           vendasPrev.push(preco);
-          vendasVariaveisPrev.push({ id: "pv" + D.seq++, produto_id: p.id, dia: hoje, criado_em: new Date().toISOString(), quantidade: -1, preco_unit: preco, custo_unit: custo, forma_pagamento: b.forma_pagamento || null });
-          return json(res, 201, { estoque: 0, baixo: false, semEstoque: false, ...(D.papel === "barbeiro" ? {} : { lucro: Math.round((preco - custo) * 100) / 100 }) });
+          vendasVariaveisPrev.push({ id: "pv" + D.seq++, produto_id: p.id, dia: hoje, criado_em: new Date().toISOString(), quantidade: -1, preco_unit: preco, custo_unit: custo, forma_pagamento: b.forma_pagamento || null, cliente_id: cli ? cli.id : null });
+          compra(preco, 1);
+          return json(res, 201, { estoque: 0, baixo: false, semEstoque: false, ...(D.papel === "barbeiro" ? {} : { lucro: Math.round((preco - custo) * 100) / 100 }), ...(cli ? { cliente: cli.nome } : {}) });
         }
-        if (b.acao === "vender") { const n = Number(b.quantidade) || 1; p.estoque -= n; for (let i = 0; i < n; i++) vendasPrev.push(p.preco); return json(res, 201, { estoque: p.estoque, baixo: baixo(p) }); }
+        if (b.acao === "vender") { const n = Number(b.quantidade) || 1; p.estoque -= n; for (let i = 0; i < n; i++) vendasPrev.push(p.preco); compra(p.preco, n); return json(res, 201, { estoque: p.estoque, baixo: baixo(p), ...(cli ? { cliente: cli.nome } : {}) }); }
         if (b.acao === "editar") { if (b.ativo !== undefined) p.ativo = b.ativo; if (b.preco !== undefined) p.preco = Number(String(b.preco).replace(",", ".")); if (b.custo !== undefined) p.custo = Number(String(b.custo).replace(",", ".")) || null; if (b.minimo !== undefined) p.minimo = Number(b.minimo); return json(res, 200, { ok: true }); }
         return json(res, 400, { message: "Ação desconhecida." });
       }

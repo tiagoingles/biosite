@@ -169,6 +169,49 @@
       [[pegou, vendeu], [vendeu, forma]].forEach(function (par) { par[0].addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); par[1].focus(); } }); });
       [sel, pegou, vendeu].forEach(function (x) { x.addEventListener(x === sel ? "change" : "input", atualizar); });
       atualizar();
+      // Cliente da venda (pedido do Tiago, 02/12): só o dono, porque a carteira é dele. A compra fica na ficha do cliente, junto com os
+      // atendimentos. Busca pelo nome ou pelo final do telefone, como no encaixe; quem ainda não está na carteira é cadastrado ali mesmo.
+      var cliente = h("input", { name: "cliente", maxlength: 80, autocomplete: "off", placeholder: "Nome ou final do telefone" });
+      var cliEscolhido = null, cliNovo = false, cliEspera = null, sugestoes = h("div", { class: "sugestoes" });
+      var novoTel = h("input", { type: "tel", inputmode: "tel", maxlength: 20, autocomplete: "off", placeholder: "(81) 99999-9999" });
+      var novoBox = h("div", { class: "grade" }, [h("label", { class: "campo" }, ["WhatsApp do cliente novo (opcional)", novoTel])]);
+      novoBox.hidden = true;
+      function avisoCliente(t) { P.trocar(sugestoes, h("p", { class: "nota p", texto: t })); }
+      function cadastrarNovo() {
+        var t = cliente.value.trim();
+        cliNovo = true;
+        cliEscolhido = null;
+        // Digitou o telefone na busca: ele vai para o campo do WhatsApp e o nome fica para escrever
+        if (/^[\d\s().+-]+$/.test(t)) { novoTel.value = t; cliente.value = ""; }
+        novoBox.hidden = false;
+        avisoCliente("Cliente novo: escreva o nome e, se tiver, o WhatsApp. Ele entra na carteira de clientes e a compra já fica na ficha dele.");
+        (cliente.value ? novoTel : cliente).focus();
+      }
+      if (ctx.dono) {
+        cliente.addEventListener("input", function () {
+          if (cliNovo) return;
+          if (cliEscolhido && cliente.value !== cliEscolhido.nome) cliEscolhido = null;
+          clearTimeout(cliEspera);
+          var t = cliente.value.trim();
+          if (cliEscolhido || (t.length < 2 && t.replace(/\D/g, "").length < 3)) { P.limpar(sugestoes); return; }
+          cliEspera = setTimeout(function () {
+            P.api("/api/equipe?area=clientes&busca=" + encodeURIComponent(t)).then(function (c) {
+              if (cliente.value.trim() !== t) return; // já digitou outra coisa
+              var lista = c.clientes || [];
+              var botaoNovo = h("button", { type: "button", class: "sugestao novo", onclick: cadastrarNovo }, [h("b", { texto: "+ Cadastrar cliente novo" })]);
+              P.trocar(sugestoes, (lista.length ? lista.map(function (x) {
+                return h("button", { type: "button", class: "sugestao", onclick: function () {
+                  cliEscolhido = x;
+                  cliente.value = x.nome;
+                  avisoCliente("Cliente da carteira" + (x.final ? " · WhatsApp final " + x.final : "") + ". A compra fica na ficha dele.");
+                } }, [h("b", { texto: x.nome }), x.final ? h("span", { texto: " · final " + x.final }) : null]);
+              }) : [h("p", { class: "nota p", texto: "Nenhum cliente com esse nome ou telefone na carteira." })]).concat([botaoNovo]));
+            }).catch(function () { P.limpar(sugestoes); });
+          }, 250);
+        });
+      }
+      // Enter não pode fechar a janela com o que a pessoa digitou
+      [cliente, novoTel].forEach(function (x) { x.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); }); });
       P.janela({
         titulo: "Vender produto",
         validar: function () {
@@ -177,20 +220,44 @@
             if (!pegou.value.trim() || !vendeu.value.trim()) return "Informe por quanto você pegou e por quanto vendeu.";
             if (numero(pegou.value) == null || numero(vendeu.value) == null) return "Use só números nos valores, ex.: 1500,00";
           }
+          if (ctx.dono) {
+            var nomeCli = cliente.value.trim(), tel = novoTel.value.replace(/\D/g, "");
+            if (cliNovo && nomeCli.length < 2) return "Escreva o nome do cliente novo.";
+            if (cliNovo && tel && (tel.length < 10 || tel.length > 13)) return "Confira o WhatsApp: DDD e número.";
+            if (!cliNovo && nomeCli && !cliEscolhido) return "Escolha o cliente na lista, ou apague o nome para vender sem cliente.";
+          }
           return forma.value ? "" : "Escolha a forma de pagamento.";
         },
-        conteudo: h("div", { class: "grade" }, [h("label", { class: "campo" }, ["Produto", sel]), caixaValores, caixaQtd, h("label", { class: "campo" }, ["Forma de pagamento", forma]), j.hoje && j.hoje.unidades ? h("p", { class: "nota p", texto: "Hoje: " + j.hoje.unidades + " vendido(s), " + P.brl(j.hoje.bruto) + "." }) : null]),
+        conteudo: h("div", { class: "grade" }, [
+          h("label", { class: "campo" }, ["Produto", sel]),
+          caixaValores,
+          caixaQtd,
+          ctx.dono ? h("label", { class: "campo" }, ["Cliente (opcional)", cliente]) : null,
+          ctx.dono ? sugestoes : null,
+          ctx.dono ? novoBox : null,
+          h("label", { class: "campo" }, ["Forma de pagamento", forma]),
+          j.hoje && j.hoje.unidades ? h("p", { class: "nota p", texto: "Hoje: " + j.hoje.unidades + " vendido(s), " + P.brl(j.hoje.bruto) + "." }) : null,
+        ]),
         acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Registrar venda", classe: "principal", valor: "ok" }],
       }).then(function (r) {
         if (r.valor !== "ok") return;
         var p = escolhido();
         var corpo = { acao: "vender", id: sel.value, quantidade: p && p.variavel ? 1 : Number(qtd.value) || 1, forma_pagamento: forma.value };
         if (p && p.variavel) { corpo.custo = pegou.value.trim(); corpo.preco = vendeu.value.trim(); }
-        P.api("/api/equipe?area=produtos", { corpo: corpo }).then(function (x) {
-          var lucro = x.lucro == null ? "" : (x.lucro >= 0 ? " Lucro de " : " Prejuízo de ") + P.brl(Math.abs(x.lucro)) + ".";
-          P.toast("Venda registrada" + (p ? ": " + p.nome : "") + "." + lucro + (x.baixo ? (ctx.dono ? " Estoque baixo: hora de repor." : " Estoque baixo: avise o dono.") : ""), "ok");
-          if (ctx.recarregar) ctx.recarregar();
-        }).catch(function (e) { P.toast(e.message, "erro"); });
+        if (cliEscolhido) corpo.clienteId = cliEscolhido.id;
+        var paraQuem = ctx.dono ? (cliNovo ? cliente.value.trim() : cliEscolhido ? cliEscolhido.nome : "") : "";
+        var vender = function () {
+          P.api("/api/equipe?area=produtos", { corpo: corpo }).then(function (x) {
+            var lucro = x.lucro == null ? "" : (x.lucro >= 0 ? " Lucro de " : " Prejuízo de ") + P.brl(Math.abs(x.lucro)) + ".";
+            P.toast("Venda registrada" + (p ? ": " + p.nome : "") + (paraQuem ? " para " + paraQuem + (cliNovo ? " (cliente novo)" : "") : "") + "." + lucro + (x.baixo ? (ctx.dono ? " Estoque baixo: hora de repor." : " Estoque baixo: avise o dono.") : ""), "ok");
+            if (ctx.recarregar) ctx.recarregar();
+          }).catch(function (e) { P.toast(e.message, "erro"); });
+        };
+        if (!cliNovo) { vender(); return; }
+        // Cliente novo: primeiro entra na carteira, depois a venda vai para a ficha dele
+        P.api("/api/equipe?area=clientes", { corpo: { acao: "salvar", nome: paraQuem, telefone: novoTel.value.trim() } })
+          .then(function (c) { corpo.clienteId = c.cliente.id; vender(); })
+          .catch(function (e) { P.toast(e.message + " Busque pelo final do telefone para escolher quem já está na carteira.", "erro"); });
       });
     }).catch(function (e) { P.toast(e.message, "erro"); });
   }

@@ -1,4 +1,4 @@
-// Ficha do cliente na aba Clientes: dados, visitas (e as do aplicativo anterior), campanhas recebidas e apagar (LGPD).
+// Ficha do cliente na aba Clientes: dados, visitas e produtos comprados (e as visitas do aplicativo anterior), campanhas recebidas e apagar (LGPD).
 // Parte da aba Clientes (painel-clientes.js, que carrega antes): usa o que ela compartilha em window.Clientes.interno.
 (function () {
   "use strict";
@@ -19,7 +19,21 @@
         ["Origem", c.veioDe && APP_ANTERIOR[c.veioDe] ? "veio do " + APP_ANTERIOR[c.veioDe] + " (aplicativo anterior)" : ORIGEM[c.origem] || c.origem],
         c.ultima_visita_externa ? ["Antes do Bio Site", "última visita em " + dataBrAno(c.ultima_visita_externa)] : null,
       ].filter(Boolean);
-      var visitas = f.visitas.length ? h("ul", { class: "mini-lista visitas" }, f.visitas.slice(0, 30).map(function (v) {
+      // Serviços (visitas) e produtos comprados na mesma lista, do mais recente para o mais antigo. A compra entra quando o dono
+      // escolhe este cliente em "Vender produto" (fase 44).
+      var compras = f.produtos || [];
+      var historico = f.visitas.map(function (v) { return { dia: v.dia, visita: v }; })
+        .concat(compras.map(function (x) { return { dia: x.dia, compra: x }; }))
+        .sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : 0; });
+      var visitas = historico.length ? h("ul", { class: "mini-lista visitas" }, historico.slice(0, 30).map(function (it) {
+        if (it.compra) {
+          var x = it.compra;
+          return h("li", null, [
+            h("span", null, [h("b", { texto: P.dataBr(x.dia) + "/" + x.dia.slice(2, 4) + " · " + x.produto }), h("small", { texto: "Produto comprado" + (x.unidades > 1 ? " · " + x.unidades + " unidades" : "") + (x.forma ? " · " + P.formaNome(x.forma) : "") })]),
+            h("b", { texto: P.brl(x.valor) }),
+          ]);
+        }
+        var v = it.visita;
         var st = (P.STATUS && P.STATUS[v.status]) || [v.status];
         return h("li", null, [
           h("span", null, [h("b", { texto: P.dataBr(v.dia) + "/" + v.dia.slice(2, 4) + " · " + v.servico }), h("small", { texto: (v.profissional ? "com " + v.profissional + " · " : "") + st[0] })]),
@@ -42,7 +56,7 @@
       var conteudo = [
         h("dl", { class: "ficha-dados" }, linhas.map(function (l) { return h("div", null, [h("dt", { texto: l[0] }), h("dd", { texto: l[1] })]); })),
         c.observacao ? h("p", { class: "obs", texto: c.observacao }) : null,
-        h("h3", { class: "sub-titulo", texto: "Visitas" }),
+        h("h3", { class: "sub-titulo", texto: compras.length ? "Visitas e produtos" : "Visitas" }),
         visitas,
         anteriores,
         f.campanhas.length ? h("p", { class: "nota p", texto: "Campanhas recebidas: " + f.campanhas.map(function (x) { return x.nome + " (" + P.dataBr(String(x.enviado_em).slice(0, 10)) + ")"; }).join(", ") }) : null,

@@ -36,6 +36,9 @@ button.perigo{color:var(--erro)}
 .vazio{opacity:.7;margin:0}
 .pill{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;border:1px solid var(--linha)}
 .pill.aviso{color:var(--aviso);background:var(--aviso-fundo);border-color:transparent}
+.sugestoes{display:grid;gap:6px}
+.sugestoes:empty{display:none}
+.sugestao{text-align:left;padding:10px 12px;border:1px solid var(--linha);border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .sim{font-size:12px;font-weight:700;background:var(--aviso-fundo);color:var(--aviso);padding:4px 10px;border-radius:999px}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:560px){.cards{grid-template-columns:1fr}}
@@ -475,13 +478,49 @@ button.perigo{color:var(--erro)}
   }
   // Produto de preço variável (a peça da prótese): não usa estoque. A cada venda a pessoa diz por quanto pegou e por quanto vendeu
   function textoLucro(n) { return (n >= 0 ? "Lucro de " : "Prejuízo de ") + brl(Math.abs(n)); }
-  function venderVariavel(p, botao, pegou, vendeu, forma) {
+  // clienteId (opcional): para quem foi a venda; ela fica na ficha desse cliente, junto com os atendimentos
+  function venderVariavel(p, botao, pegou, vendeu, forma, clienteId) {
     if (!pegou.trim() || !vendeu.trim()) { msg("msgProdutos", "Informe por quanto pegou e por quanto vendeu (" + p.nome + ").", "erro"); return; }
     if (!forma) { msg("msgProdutos", "Escolha como o cliente pagou (" + p.nome + ") antes de vender.", "erro"); return; }
-    ocupado(botao, apiProdutos({ acao: "vender", id: p.id, quantidade: 1, forma_pagamento: forma, custo: pegou, preco: vendeu })).then(function (r) {
-      msg("msgProdutos", "Venda de " + p.nome + " registrada." + (r.lucro != null ? " " + textoLucro(r.lucro) + "." : ""), "ok");
+    var corpo = { acao: "vender", id: p.id, quantidade: 1, forma_pagamento: forma, custo: pegou, preco: vendeu };
+    if (clienteId) corpo.clienteId = clienteId;
+    ocupado(botao, apiProdutos(corpo)).then(function (r) {
+      msg("msgProdutos", "Venda de " + p.nome + (r.cliente ? " para " + r.cliente : "") + " registrada." + (r.lucro != null ? " " + textoLucro(r.lucro) + "." : ""), "ok");
       carregar();
     }).catch(function (err) { msg("msgProdutos", err.message, "erro"); });
+  }
+  // Escolher o cliente da venda: busca na carteira pelo nome ou pelo final do telefone (a mesma busca do encaixe na agenda)
+  function campoCliente() {
+    var cliente = campo("Cliente (opcional)", "", { maxlength: "80", autocomplete: "off", placeholder: "Nome ou final do telefone" });
+    var sugestoes = el("div", "sugestoes");
+    var estado = { escolhido: null };
+    var espera = null;
+    cliente.input.addEventListener("input", function () {
+      if (estado.escolhido && cliente.input.value !== estado.escolhido.nome) estado.escolhido = null;
+      clearTimeout(espera);
+      sugestoes.textContent = "";
+      var t = cliente.input.value.trim();
+      if (estado.escolhido || (t.length < 2 && t.replace(/\D/g, "").length < 3)) return;
+      espera = setTimeout(function () {
+        Conta.api("/api/equipe?area=clientes&busca=" + encodeURIComponent(t)).then(function (j) {
+          if (cliente.input.value.trim() !== t) return; // já digitou outra coisa
+          sugestoes.textContent = "";
+          var lista = j.clientes || [];
+          if (!lista.length) sugestoes.appendChild(el("span", "note", "Nenhum cliente com esse nome ou telefone. Cadastre na aba Clientes, ou use Vender produto na tela Hoje."));
+          lista.forEach(function (c) {
+            var b = el("button", "sugestao", c.nome + (c.final ? " · final " + c.final : "")); b.type = "button";
+            b.onclick = function () {
+              estado.escolhido = c;
+              cliente.input.value = c.nome;
+              sugestoes.textContent = "";
+              sugestoes.appendChild(el("span", "note", "Cliente da carteira. A compra fica na ficha dele."));
+            };
+            sugestoes.appendChild(b);
+          });
+        }).catch(function () { sugestoes.textContent = ""; });
+      }, 250);
+    });
+    return { label: cliente.label, input: cliente.input, sugestoes: sugestoes, estado: estado };
   }
   function desenharProdutoVariavel(item, p) {
     item.appendChild(el("span", "note", "Custo e preço mudam a cada venda: você diz por quanto pegou e por quanto vendeu. Não usa estoque."));
@@ -489,11 +528,17 @@ button.perigo{color:var(--erro)}
     var vendeu = campo("Vendeu por R$", "", { inputmode: "decimal", maxlength: "12", placeholder: "0,00" });
     var forma = el("select"); forma.setAttribute("aria-label", "Forma de pagamento de " + p.nome);
     [["", "Pagou como?"]].concat(FORMAS).forEach(function (f) { var o = el("option", null, f[1]); o.value = f[0]; forma.appendChild(o); });
+    var cli = campoCliente();
     var vender = el("button", "main", "Vender"); vender.type = "button";
-    vender.onclick = function () { venderVariavel(p, vender, pegou.input.value, vendeu.input.value, forma.value); };
-    pegou.input.disabled = vendeu.input.disabled = forma.disabled = vender.disabled = !p.ativo;
+    vender.onclick = function () {
+      if (cli.input.value.trim() && !cli.estado.escolhido) { msg("msgProdutos", "Escolha o cliente na lista, ou apague o nome para vender sem cliente.", "erro"); return; }
+      venderVariavel(p, vender, pegou.input.value, vendeu.input.value, forma.value, cli.estado.escolhido ? cli.estado.escolhido.id : null);
+    };
+    pegou.input.disabled = vendeu.input.disabled = cli.input.disabled = forma.disabled = vender.disabled = !p.ativo;
     var linha = el("div", "linha estoque");
-    [pegou.label, vendeu.label, forma, vender].forEach(function (x) { linha.appendChild(x); });
+    // As sugestões de cliente ficam logo abaixo da caixa dele (uma linha inteira), antes da forma de pagamento e do botão
+    cli.sugestoes.style.flex = "1 1 100%";
+    [pegou.label, vendeu.label, cli.label, cli.sugestoes, forma, vender].forEach(function (x) { linha.appendChild(x); });
     item.appendChild(linha);
     var acoes = el("div", "linha"); botoesAtivarApagar(p).forEach(function (x) { acoes.appendChild(x); });
     item.appendChild(acoes);
@@ -525,6 +570,7 @@ button.perigo{color:var(--erro)}
       topo.appendChild(el("span", "note", dataBr(x.dia) + (x.forma ? " · " + nomeDaForma(x.forma) : "")));
       it.appendChild(topo);
       it.appendChild(el("span", "note", "Pegou por " + brl(x.pegouPor) + " · vendeu por " + brl(x.vendeuPor) + " · " + (x.lucro >= 0 ? "lucro de " : "prejuízo de ") + brl(Math.abs(x.lucro))));
+      if (x.cliente) it.appendChild(el("span", "note", "Cliente: " + x.cliente));
       lista.appendChild(it);
     });
   }

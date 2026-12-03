@@ -248,6 +248,13 @@
     return t;
   }
 
+  // Quanto o cliente consome (fase 46): serviços e produtos separados. O ticket (na linha de cima) é só dos atendimentos.
+  function linhaConsumo(c) {
+    if (!c.gasto) return "";
+    if (!c.gastoProdutos) return "Gastou " + P.brl(c.gasto) + " em serviços";
+    return "Gastou " + P.brl(c.gasto) + ": serviços " + P.brl(c.gastoServicos || 0) + " + produtos " + P.brl(c.gastoProdutos) + (c.compras ? " (" + c.compras + (c.compras === 1 ? " compra" : " compras") + ")" : "");
+  }
+
   function cartao(c) {
     var s = STATUS[c.status] || [c.status, "neutro"];
     var selos = [h("span", { class: "selo selo-" + s[1], texto: s[0] })];
@@ -273,6 +280,7 @@
       ]),
       h("p", { class: "nota p", texto: linhaRetorno(c) }),
       h("p", { class: "nota p", texto: uso.join(" · ") + (c.saiu ? " · pediu para não receber mensagens" : c.aceita ? " · aceita novidades" : "") }),
+      linhaConsumo(c) ? h("p", { class: "nota p", texto: linhaConsumo(c) }) : null,
       h("div", { class: "linha" }, [bZap, bAviso, bFicha]),
     ]);
   }

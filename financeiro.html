@@ -451,10 +451,17 @@ button.perigo{color:var(--erro)}
     ocupado(botao, apiProdutos({ acao: "estoque", id: p.id, quantidade: n })).then(function () { carregarProdutos(); })
       .catch(function (err) { msg("msgProdutos", err.message, "erro"); });
   }
-  function venderUm(p, botao, forma) {
+  // cli (opcional): o campo "Cliente (opcional)" do produto (campoCliente). A compra fica na ficha do cliente, junto com os atendimentos.
+  function venderUm(p, botao, forma, cli) {
     if (!forma) { msg("msgProdutos", "Escolha como o cliente pagou (" + p.nome + ") antes de vender.", "erro"); return; }
-    ocupado(botao, apiProdutos({ acao: "vender", id: p.id, quantidade: 1, forma_pagamento: forma })).then(function (r) {
-      msg("msgProdutos", "Venda de " + p.nome + " registrada." + (r.baixo ? " Estoque baixo: hora de repor." : ""), r.baixo ? "" : "ok");
+    var erroCliente = cli ? cli.validar() : "";
+    if (erroCliente) { msg("msgProdutos", erroCliente, "erro"); return; }
+    ocupado(botao, (cli ? cli.resolver() : Promise.resolve(null)).then(function (c) {
+      var corpo = { acao: "vender", id: p.id, quantidade: 1, forma_pagamento: forma };
+      if (c) corpo.clienteId = c.id;
+      return apiProdutos(corpo);
+    })).then(function (r) {
+      msg("msgProdutos", "Venda de " + p.nome + (r.cliente ? " para " + r.cliente : "") + " registrada." + (r.baixo ? " Estoque baixo: hora de repor." : ""), r.baixo ? "" : "ok");
       carregar();
     }).catch(function (err) { msg("msgProdutos", err.message, "erro"); });
   }
@@ -487,49 +494,103 @@ button.perigo{color:var(--erro)}
   }
   // Produto de preço variável (a peça da prótese): não usa estoque. A cada venda a pessoa diz por quanto pegou e por quanto vendeu
   function textoLucro(n) { return (n >= 0 ? "Lucro de " : "Prejuízo de ") + brl(Math.abs(n)); }
-  // clienteId (opcional): para quem foi a venda; ela fica na ficha desse cliente, junto com os atendimentos
-  function venderVariavel(p, botao, pegou, vendeu, forma, clienteId) {
+  // cli: o campo "Cliente (opcional)" do produto (campoCliente); a venda fica na ficha desse cliente, junto com os atendimentos
+  function venderVariavel(p, botao, pegou, vendeu, forma, cli) {
     if (!pegou.trim() || !vendeu.trim()) { msg("msgProdutos", "Informe por quanto pegou e por quanto vendeu (" + p.nome + ").", "erro"); return; }
     if (!forma) { msg("msgProdutos", "Escolha como o cliente pagou (" + p.nome + ") antes de vender.", "erro"); return; }
-    var corpo = { acao: "vender", id: p.id, quantidade: 1, forma_pagamento: forma, custo: pegou, preco: vendeu };
-    if (clienteId) corpo.clienteId = clienteId;
-    ocupado(botao, apiProdutos(corpo)).then(function (r) {
+    var erroCliente = cli.validar();
+    if (erroCliente) { msg("msgProdutos", erroCliente, "erro"); return; }
+    ocupado(botao, cli.resolver().then(function (c) {
+      var corpo = { acao: "vender", id: p.id, quantidade: 1, forma_pagamento: forma, custo: pegou, preco: vendeu };
+      if (c) corpo.clienteId = c.id;
+      return apiProdutos(corpo);
+    })).then(function (r) {
       msg("msgProdutos", "Venda de " + p.nome + (r.cliente ? " para " + r.cliente : "") + " registrada." + (r.lucro != null ? " " + textoLucro(r.lucro) + "." : ""), "ok");
       carregar();
     }).catch(function (err) { msg("msgProdutos", err.message, "erro"); });
   }
-  // Escolher o cliente da venda: busca na carteira pelo nome ou pelo final do telefone (a mesma busca do encaixe na agenda)
+  // Escolher o cliente da venda (só o dono, porque a carteira é dele): busca pelo nome ou pelo final do telefone, como na tela Hoje.
+  // Quem ainda não está na carteira é cadastrado ali mesmo (nome e, se tiver, o WhatsApp) e a compra já fica na ficha dele.
+  // Devolve: label/input (a caixa), sugestoes, novoBox (WhatsApp do cliente novo), validar() (texto do erro ou ""),
+  // resolver() (promessa com { id, nome } do cliente, ou null se a venda é sem cliente) e estado.
   function campoCliente() {
+    var sufixo = q ? "&barbearia=" + encodeURIComponent(q) : "";
     var cliente = campo("Cliente (opcional)", "", { maxlength: "80", autocomplete: "off", placeholder: "Nome ou final do telefone" });
+    var zap = campo("WhatsApp do cliente novo (opcional)", "", { type: "tel", inputmode: "tel", maxlength: "20", autocomplete: "off", placeholder: "(81) 99999-9999" });
     var sugestoes = el("div", "sugestoes");
-    var estado = { escolhido: null };
+    var novoBox = zap.label;
+    novoBox.hidden = true;
+    var estado = { escolhido: null, novo: false };
     var espera = null;
+    function aviso(t) { sugestoes.textContent = ""; sugestoes.appendChild(el("span", "note", t)); }
+    function cadastrarNovo() {
+      var t = cliente.input.value.trim();
+      estado.novo = true;
+      estado.escolhido = null;
+      // Digitou o telefone na busca: ele vai para o campo do WhatsApp e o nome fica para escrever
+      if (/^[\d\s().+-]+$/.test(t)) { zap.input.value = t; cliente.input.value = ""; }
+      novoBox.hidden = false;
+      aviso("Cliente novo: escreva o nome e, se tiver, o WhatsApp. Ele entra na carteira de clientes e a compra já fica na ficha dele.");
+      var voltar = el("button", "sugestao", "Desistir do cliente novo"); voltar.type = "button";
+      voltar.onclick = function () { estado.novo = false; novoBox.hidden = true; zap.input.value = ""; cliente.input.value = ""; sugestoes.textContent = ""; };
+      sugestoes.appendChild(voltar);
+      (cliente.input.value ? zap.input : cliente.input).focus();
+    }
     cliente.input.addEventListener("input", function () {
+      if (estado.novo) return;
       if (estado.escolhido && cliente.input.value !== estado.escolhido.nome) estado.escolhido = null;
       clearTimeout(espera);
       sugestoes.textContent = "";
       var t = cliente.input.value.trim();
       if (estado.escolhido || (t.length < 2 && t.replace(/\D/g, "").length < 3)) return;
       espera = setTimeout(function () {
-        Conta.api("/api/equipe?area=clientes&busca=" + encodeURIComponent(t)).then(function (j) {
-          if (cliente.input.value.trim() !== t) return; // já digitou outra coisa
+        Conta.api("/api/equipe?area=clientes&busca=" + encodeURIComponent(t) + sufixo).then(function (j) {
+          if (cliente.input.value.trim() !== t || estado.novo) return; // já digitou outra coisa
           sugestoes.textContent = "";
           var lista = j.clientes || [];
-          if (!lista.length) sugestoes.appendChild(el("span", "note", "Nenhum cliente com esse nome ou telefone. Cadastre na aba Clientes, ou use Vender produto na tela Hoje."));
+          if (!lista.length) sugestoes.appendChild(el("span", "note", "Nenhum cliente com esse nome ou telefone na carteira."));
           lista.forEach(function (c) {
             var b = el("button", "sugestao", c.nome + (c.final ? " · final " + c.final : "")); b.type = "button";
             b.onclick = function () {
               estado.escolhido = c;
               cliente.input.value = c.nome;
-              sugestoes.textContent = "";
-              sugestoes.appendChild(el("span", "note", "Cliente da carteira. A compra fica na ficha dele."));
+              aviso("Cliente da carteira" + (c.final ? " · WhatsApp final " + c.final : "") + ". A compra fica na ficha dele.");
             };
             sugestoes.appendChild(b);
           });
+          var novo = el("button", "sugestao novo", "+ Cadastrar cliente novo"); novo.type = "button";
+          novo.onclick = cadastrarNovo;
+          sugestoes.appendChild(novo);
         }).catch(function () { sugestoes.textContent = ""; });
       }, 250);
     });
-    return { label: cliente.label, input: cliente.input, sugestoes: sugestoes, estado: estado };
+    // Enter não pode mandar nada: a venda só sai no botão
+    [cliente.input, zap.input].forEach(function (i) { i.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); }); });
+    function validar() {
+      var nome = cliente.input.value.trim(), tel = zap.input.value.replace(/\D/g, "");
+      if (estado.novo) {
+        if (nome.length < 2) return "Escreva o nome do cliente novo.";
+        if (tel && (tel.length < 10 || tel.length > 13)) return "Confira o WhatsApp: DDD e número.";
+        return "";
+      }
+      return nome && !estado.escolhido ? "Escolha o cliente na lista, ou apague o nome para vender sem cliente." : "";
+    }
+    function resolver() {
+      if (estado.novo) {
+        // Primeiro entra na carteira, depois a venda vai para a ficha dele. Se a venda falhar, quem acabou de entrar fica escolhido
+        // (um segundo toque no botão não cadastra a mesma pessoa duas vezes)
+        var nome = cliente.input.value.trim();
+        return Conta.api("/api/equipe?area=clientes" + sufixo, { corpo: { acao: "salvar", nome: nome, telefone: zap.input.value.trim() } }).then(function (r) {
+          estado.escolhido = { id: r.cliente.id, nome: nome };
+          estado.novo = false;
+          novoBox.hidden = true;
+          aviso("Cliente cadastrado na carteira. A compra fica na ficha dele.");
+          return estado.escolhido;
+        }).catch(function (err) { throw new Error(err.message + " Busque pelo final do telefone para escolher quem já está na carteira."); });
+      }
+      return Promise.resolve(estado.escolhido ? { id: estado.escolhido.id, nome: estado.escolhido.nome } : null);
+    }
+    return { label: cliente.label, input: cliente.input, sugestoes: sugestoes, novoBox: novoBox, estado: estado, validar: validar, resolver: resolver, travar: function (sim) { cliente.input.disabled = zap.input.disabled = sim; } };
   }
   function desenharProdutoVariavel(item, p) {
     item.appendChild(el("span", "note", "Custo e preço mudam a cada venda: você diz por quanto pegou e por quanto vendeu. Não usa estoque."));
@@ -539,15 +600,14 @@ button.perigo{color:var(--erro)}
     [["", "Pagou como?"]].concat(FORMAS).forEach(function (f) { var o = el("option", null, f[1]); o.value = f[0]; forma.appendChild(o); });
     var cli = campoCliente();
     var vender = el("button", "main", "Vender"); vender.type = "button";
-    vender.onclick = function () {
-      if (cli.input.value.trim() && !cli.estado.escolhido) { msg("msgProdutos", "Escolha o cliente na lista, ou apague o nome para vender sem cliente.", "erro"); return; }
-      venderVariavel(p, vender, pegou.input.value, vendeu.input.value, forma.value, cli.estado.escolhido ? cli.estado.escolhido.id : null);
-    };
-    pegou.input.disabled = vendeu.input.disabled = cli.input.disabled = forma.disabled = vender.disabled = !p.ativo;
+    vender.onclick = function () { venderVariavel(p, vender, pegou.input.value, vendeu.input.value, forma.value, cli); };
+    pegou.input.disabled = vendeu.input.disabled = forma.disabled = vender.disabled = !p.ativo;
+    cli.travar(!p.ativo);
     var linha = el("div", "linha estoque");
-    // As sugestões de cliente ficam logo abaixo da caixa dele (uma linha inteira), antes da forma de pagamento e do botão
+    // As sugestões de cliente (e o WhatsApp do cliente novo) ficam logo abaixo da caixa dele, uma linha inteira, antes da forma de pagamento e do botão
     cli.sugestoes.style.flex = "1 1 100%";
-    [pegou.label, vendeu.label, cli.label, cli.sugestoes, forma, vender].forEach(function (x) { linha.appendChild(x); });
+    cli.novoBox.style.flex = "1 1 100%";
+    [pegou.label, vendeu.label, cli.label, cli.sugestoes, cli.novoBox, forma, vender].forEach(function (x) { linha.appendChild(x); });
     item.appendChild(linha);
     var acoes = el("div", "linha"); botoesAtivarApagar(p).forEach(function (x) { acoes.appendChild(x); });
     item.appendChild(acoes);
@@ -598,6 +658,14 @@ button.perigo{color:var(--erro)}
       item.appendChild(topo);
       if (p.variavel) { desenharProdutoVariavel(item, p); box.appendChild(item); return; }
       item.appendChild(el("span", "note", "Venda " + brl(p.preco) + (p.custo != null ? " · compra " + brl(p.custo) + " · lucro " + brl(p.lucro) + " por unidade" : " · sem preço de compra (o lucro fica sem o custo)")));
+      // Cliente da venda (opcional): fica acima da linha da venda, para escolher antes de tocar em "Vender 1"
+      var cli = campoCliente();
+      cli.travar(!p.ativo);
+      var linhaCliente = el("div", "linha");
+      cli.sugestoes.style.flex = "1 1 100%";
+      cli.novoBox.style.flex = "1 1 100%";
+      [cli.label, cli.sugestoes, cli.novoBox].forEach(function (x) { linhaCliente.appendChild(x); });
+      item.appendChild(linhaCliente);
       var linha = el("div", "linha estoque");
       var menos = el("button", null, "−"); menos.type = "button"; menos.setAttribute("aria-label", "Tirar 1 de " + p.nome + " sem venda");
       var qtd = el("b", "qtd", String(p.estoque));
@@ -607,7 +675,7 @@ button.perigo{color:var(--erro)}
       [["", "Pagou como?"], ["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"]].forEach(function (f) { var o = el("option", null, f[1]); o.value = f[0]; forma.appendChild(o); });
       menos.onclick = function () { mexer(p, -1, menos); };
       mais.onclick = function () { mexer(p, 1, mais); };
-      vender.onclick = function () { venderUm(p, vender, forma.value); };
+      vender.onclick = function () { venderUm(p, vender, forma.value, cli); };
       vender.disabled = forma.disabled = !p.ativo;
       [menos, qtd, mais, forma, vender].forEach(function (x) { linha.appendChild(x); });
       item.appendChild(linha);

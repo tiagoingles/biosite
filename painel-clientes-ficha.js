@@ -5,6 +5,18 @@
   const Aba = window.Clientes.interno;
   const P = Aba.P, h = Aba.h, STATUS = Aba.STATUS, ORIGEM = Aba.ORIGEM, APP_ANTERIOR = Aba.APP_ANTERIOR, api = Aba.api, whatsBr = Aba.whatsBr, dataBrAno = Aba.dataBrAno, abrirLink = Aba.abrirLink, linkZap = Aba.linkZap, sugestao = Aba.sugestao, janela = Aba.janela, carregar = Aba.carregar, linhaRetorno = Aba.linhaRetorno;
 
+  // Quanto o cliente consome (fase 46): serviços e produtos separados e o total. O ticket médio é só dos atendimentos.
+  function linhasConsumo(k) {
+    if (!k || (!k.atendimentos && !k.compras)) return [];
+    var plural = function (n, um, varios) { return n + " " + (n === 1 ? um : varios); };
+    return [
+      ["Consumo", P.brl(k.total) + " no total"],
+      ["Serviços", k.atendimentos ? P.brl(k.servicos) + " · " + plural(k.atendimentos, "atendimento", "atendimentos") : "nenhum atendimento pago"],
+      ["Produtos", k.compras ? P.brl(k.produtos) + " · " + plural(k.compras, "compra", "compras") : "nenhuma compra ainda"],
+      k.atendimentos ? ["Ticket médio", P.brl(k.ticket) + " por atendimento (só serviços)"] : null,
+    ].filter(Boolean);
+  }
+
   // ---------- ficha ----------
   function ficha(id) {
     P.api("/api/equipe?area=clientes&id=" + id).then(function (f) {
@@ -15,10 +27,11 @@
         ["Aniversário", c.nascimento ? dataBrAno(c.nascimento) : c.aniversario || "—"],
         Aba.op.dono ? ["CPF", c.cpfMascarado || "—"] : null,
         ["Retorno", resumo.status ? (STATUS[resumo.status] || [resumo.status])[0] + " · " + linhaRetorno(resumo) : "—"],
+      ].concat(linhasConsumo(f.consumo), [
         ["Novidades", c.saiu_em ? "Pediu para não receber (" + P.dataBr(String(c.saiu_em).slice(0, 10)) + ")" : c.aceita ? "Aceitou em " + P.dataBr(String(c.aceite_em || c.criado_em).slice(0, 10)) + (c.aceite_origem ? " (" + (ORIGEM[c.aceite_origem] || c.aceite_origem).replace(/^se /, "") + ")" : "") : "Ainda não aceitou"],
         ["Origem", c.veioDe && APP_ANTERIOR[c.veioDe] ? "veio do " + APP_ANTERIOR[c.veioDe] + " (aplicativo anterior)" : ORIGEM[c.origem] || c.origem],
         c.ultima_visita_externa ? ["Antes do Bio Site", "última visita em " + dataBrAno(c.ultima_visita_externa)] : null,
-      ].filter(Boolean);
+      ]).filter(Boolean);
       // Serviços (visitas) e produtos comprados na mesma lista, do mais recente para o mais antigo. A compra entra quando o dono
       // escolhe este cliente em "Vender produto" (fase 44).
       var compras = f.produtos || [];

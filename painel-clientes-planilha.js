@@ -111,8 +111,10 @@
     var j = janela("Exportar clientes", [
       h("div", { class: "menu opcoes-cadastro" }, [
         Aba.opcao("baixar", "Planilha (CSV)", "Abre no Excel e no Google Planilhas.", function () {
-          P.baixarCsv("clientes.csv", [["Nome", "WhatsApp", "Aniversário", "Situação", "Última visita", "Visitas", "Ticket médio", "Aceita novidades"]].concat(Aba.dados.clientes.map(function (c) {
-            return [c.nome, whatsBr(c.telefone), c.aniversario ? c.aniversario.dia : "", (STATUS[c.status] || [c.status])[0], c.ultima ? P.dataBr(c.ultima) + "/" + c.ultima.slice(0, 4) : "", c.visitas, c.ticket ? String(c.ticket).replace(".", ",") : "", c.aceita ? "sim" : "não"];
+          // As colunas de gasto (fase 46) ficam no fim, para não mudar a posição das que já existiam. O ticket médio é só dos atendimentos.
+          var dinheiro = function (n) { return String(n || 0).replace(".", ","); };
+          P.baixarCsv("clientes.csv", [["Nome", "WhatsApp", "Aniversário", "Situação", "Última visita", "Visitas", "Ticket médio", "Aceita novidades", "Gasto em serviços", "Gasto em produtos"]].concat(Aba.dados.clientes.map(function (c) {
+            return [c.nome, whatsBr(c.telefone), c.aniversario ? c.aniversario.dia : "", (STATUS[c.status] || [c.status])[0], c.ultima ? P.dataBr(c.ultima) + "/" + c.ultima.slice(0, 4) : "", c.visitas, c.ticket ? String(c.ticket).replace(".", ",") : "", c.aceita ? "sim" : "não", dinheiro(c.gastoServicos), dinheiro(c.gastoProdutos)];
           })));
           j.fechar();
         }),

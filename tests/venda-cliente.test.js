@@ -151,7 +151,7 @@ test("telas: Vender produto tem o Cliente (opcional) só para o dono, e a ficha,
   const aba = require("./ajuda").lerAbaClientes();
   assert.ok(aba.includes("Visitas e produtos") && aba.includes("Produto comprado") && aba.includes("f.produtos"), "a ficha junta compras e visitas");
   const fin = ler("financeiro.html");
-  assert.ok(fin.includes("Cliente (opcional)") && fin.includes("corpo.clienteId = clienteId") && fin.includes('"Cliente: " + x.cliente'));
+  assert.ok(fin.includes("Cliente (opcional)") && fin.includes("corpo.clienteId = c.id") && fin.includes('"Cliente: " + x.cliente'));
   const D = require("../scripts/previa-dados");
   const f = D.financeiroPrevia();
   assert.ok(f.variaveis.vendas.some((v) => v.cliente === "Thiago Moura"), "a venda de exemplo do Financeiro da prévia tem cliente");

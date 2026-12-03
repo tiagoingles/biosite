@@ -45,6 +45,8 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
             visitas: visitasDe(c.id).map(({ id, dia, horario, servico, profissional, status, valor }) => ({ id, dia, horario, servico, profissional, status, valor })),
             // Produtos comprados (fase 44): vendas que o dono ligou a este cliente em "Vender produto"
             produtos: comprasPrev.filter((x) => x.cliente_id === c.id).map(({ id, dia, produto, unidades, valor, forma }) => ({ id, dia, produto, unidades, valor, forma })),
+            // Consumo (fase 46): serviços + produtos, com o ticket só dos atendimentos
+            consumo: D.consumoPrevia(c.id),
             campanhas: c.id === "c2" ? [{ nome: campanhasPrev[campanhasPrev.length - 1].nome, enviado_em: campanhasPrev[campanhasPrev.length - 1].criado_em }] : [],
             anteriores: c.id === "c11" ? [
               { dia: somaDias(hoje, -70), horario: "10:00", servico: "Corte de cabelo degradê", profissional: "Bruno", status: "realizado", origem: "booksy" },

@@ -110,18 +110,24 @@ let campanhasPrev = [{ id: "cp1", nome: "Chamar de volta · " + somaDias(hoje, -
 function visitasDe(id) {
   return (VISITAS[id] || []).map((d, i) => ({ id: id + "-v" + i, dia: somaDias(hoje, -d), horario: "10:00", servico: SERVICOS_PREVIA[i % 4], profissional: i % 2 ? "Rafael" : "Bruno", profissional_id: i % 2 ? "b2" : "b1", status: "realizado", valor: [40, 35, 60, 25][i % 4] }));
 }
+// Consumo de um cliente da prévia (fase 46): os atendimentos dele e as compras de produto ligadas a ele, pela conta do servidor
+function consumoPrevia(id) {
+  const compras = comprasPrev.filter((x) => x.cliente_id === id).map((x) => ({ quantidade: -x.unidades, preco_unit: x.valor / x.unidades }));
+  return CL.consumoDe(visitasDe(id), compras);
+}
 function clientesPrevia() {
   const soDele = papel === "barbeiro";
   const mes = Number(hoje.slice(5, 7));
   let lista = clientesPrev.map((c) => {
     const vs = visitasDe(c.id);
     const r = CL.retorno({ dias: vs.map((v) => v.dia), externa: c.ultima_visita_externa || null, proximo: c.proximo || null }, hoje);
-    const gasto = vs.reduce((t, v) => t + v.valor, 0);
+    // Consumo (fase 46): serviços + produtos que o dono ligou ao cliente, com a mesma conta do servidor
+    const consumo = consumoPrevia(c.id);
     const item = {
       id: c.id, nome: c.nome, telefone: c.telefone || "", cpfMascarado: soDele ? "" : CL.mascararCpf(c.cpf), nascimento: soDele ? null : c.nascimento,
       aniversario: CL.aniversario(c.nascimento, hoje), observacao: c.observacao, origem: c.origem, aceita: !!c.aceita && !c.saiu, saiu: !!c.saiu,
       profissional_id: c.profissional_id, barbeiro: c.profissional_id === "b2" ? "Rafael" : c.profissional_id === "b1" ? "Bruno" : "",
-      ...r, gasto, ticket: vs.length ? Math.round((gasto / vs.length) * 100) / 100 : 0, criado_em: somaDias(hoje, -100) + "T12:00:00Z",
+      ...r, gasto: consumo.total, gastoServicos: consumo.servicos, gastoProdutos: consumo.produtos, compras: consumo.compras, ticket: consumo.ticket, criado_em: somaDias(hoje, -100) + "T12:00:00Z",
       // App da barbearia (fase 23): quem ligou os avisos no celular
       app: !soDele && ["c1", "c2", "c4", "c8", "c13"].includes(c.id), appNovidades: !soDele && ["c1", "c2", "c8", "c13"].includes(c.id),
     };
@@ -390,7 +396,7 @@ equipeGestao.forEach((p) => {
   if (horarioEst[p.id]) Object.defineProperties(p, { agendaSempre: { get: () => horarioEst[p.id].sempre, enumerable: true }, publicadoAte: { get: () => publicadoAtePrev(p.id), enumerable: true }, temPadrao: { get: () => padroesPrev.has(p.id), set: () => {}, enumerable: true } });
 });
 
-module.exports = { modoAgenda: "semana", aplicarHorarioPrev, voltarAoPadraoPrev, pararPrev, coberturaPrev, padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, formPrev, produtosPrev, vendasPrev, vendasVariaveisPrev, comprasPrev, protesePrev, leads, painel, semana };
+module.exports = { modoAgenda: "semana", aplicarHorarioPrev, voltarAoPadraoPrev, pararPrev, coberturaPrev, padraoPrev, salvarPadraoPrev, PORTA, hoje, somaDias, presencaPrev, caixaMovPrev, esperaPrev, LINK_PREVIA, P, pedidos, clubePlanos, clubeAssinantes, regrasPrevia, clubePrevia, campanhasPrev, visitasDe, clientesPrevia, consumoPrevia, soNumeros, convitesPrev, automacoesPrev, premiumPrevia, maisUmMesPrevia, valorPrevia, financeiroPrevia, formPrev, produtosPrev, vendasPrev, vendasVariaveisPrev, comprasPrev, protesePrev, leads, painel, semana };
 Object.defineProperty(module.exports, "papel", { get: () => papel, set: (v) => { papel = v; }, enumerable: true });
 Object.defineProperty(module.exports, "googleAtivo", { get: () => googleAtivo, set: (v) => { googleAtivo = v; }, enumerable: true });
 Object.defineProperty(module.exports, "seq", { get: () => seq, set: (v) => { seq = v; }, enumerable: true });

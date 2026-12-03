@@ -181,6 +181,9 @@ test("caixa: cartão de comissões do dia com Pagar já preenchido; a retirada p
   for (const t of ["el.comissoes", "Comissões de hoje", "\"Pagar \" + P.brl(p.falta)", 'retirada({ categoria: "vale", profissionalId: p.id, valor: p.falta })',
     'vale: ["Pagar barbeiro"', 'vale: "Pago a barbeiros"', "selected: p.id === pre.profissionalId", 'P.link("financeiro.html") + "#comissoes"']) assert.ok(aba.includes(t), "painel-caixa.js: " + t);
   assert.ok(aba.includes("onclick: function () { retirada(); }"), "o botão Retirada abre a janela sem nada preenchido (o clique não vira o pre)");
+  // O Tiago não achou o Pagar num dia sem comissão (03/12): com o caixa aberto, o cartão sempre tem "Pagar barbeiro"
+  assert.ok(aba.includes('"Pagar barbeiro"]);') && aba.includes('pagarOutro.onclick = function () { retirada({ categoria: "vale" }); };'), "botão fixo Pagar barbeiro no cartão");
+  assert.ok(aba.includes("A comissão entra quando o atendimento é marcado como Realizado."), "o cartão vazio explica de onde vem a comissão");
 });
 
 test("caixa: aba própria no painel do dono; o Financeiro mostra a situação e leva para a aba", () => {

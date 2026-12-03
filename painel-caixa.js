@@ -446,10 +446,18 @@
     });
     var nota = aberto ? "\"Pagar\" registra uma retirada da gaveta para o barbeiro e desconta do que falta. "
       : c ? "Para pagar pela gaveta, reabra o caixa. " : ehHoje ? "Para pagar pela gaveta, abra o caixa. " : "";
+    // Botão fixo com o caixa aberto (o Tiago não achou o Pagar num dia sem comissão, 03/12): adiantamento, comissão de outros dias
+    // ou de um barbeiro que ainda não atendeu. Abre a retirada "Pagar barbeiro" sem barbeiro e sem valor.
+    var pagarOutro = null;
+    if (aberto && (j.profissionais || []).length) {
+      pagarOutro = h("button", { type: "button", class: "botao" }, [P.icone("dinheiro"), "Pagar barbeiro"]);
+      pagarOutro.onclick = function () { retirada({ categoria: "vale" }); };
+    }
     P.trocar(el.comissoes, [
       h("div", { class: "cartao-topo" }, [h("h2", { texto: ehHoje ? "Comissões de hoje" : "Comissões de " + P.dataBr(j.dia) }), selo]),
       linhas.length ? h("div", { class: "lista" }, linhas)
-        : h("p", { class: "nota p", texto: ehHoje ? "Nenhum atendimento realizado hoje ainda." : "Nenhum atendimento realizado neste dia." }),
+        : h("p", { class: "nota p", texto: (ehHoje ? "Nenhum atendimento marcado como Realizado hoje ainda." : "Nenhum atendimento marcado como Realizado neste dia.") + " A comissão entra quando o atendimento é marcado como Realizado." }),
+      pagarOutro ? h("div", { class: "linha" }, pagarOutro) : null,
       h("p", { class: "nota p" }, [nota + "Semana, mês ou outro período: ", h("a", { href: P.link("financeiro.html") + "#comissoes", texto: "comissões no Financeiro" }), "."]),
     ]);
   }

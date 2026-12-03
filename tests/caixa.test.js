@@ -38,7 +38,7 @@ function rotas(o = {}) {
     { metodo: "GET", padrao: /rest[/]v1[/]caixas[?]id=eq[.]/, resposta: () => ({ corpo: o.caixa ? [o.caixa()] : [] }) },
     { metodo: "GET", padrao: /rest[/]v1[/]caixas[?]barbearia_id=eq[.][^&]+&fechado_em=not[.]is[.]null/, resposta: { corpo: o.historico || [] } },
     { metodo: "GET", padrao: /rest[/]v1[/]caixas[?]/, resposta: { corpo: [] } },
-    { metodo: "GET", padrao: /rest[/]v1[/]pedidos[?]/, resposta: { corpo: [{ status: "realizado", valor: "40", forma_pagamento: "dinheiro" }, { status: "confirmado", valor: "35", forma_pagamento: null }] } },
+    { metodo: "GET", padrao: /rest[/]v1[/]pedidos[?]/, resposta: { corpo: o.pedidos || [{ status: "realizado", valor: "40", forma_pagamento: "dinheiro" }, { status: "confirmado", valor: "35", forma_pagamento: null }] } },
     { metodo: "GET", padrao: /rest[/]v1[/]produto_movimentos[?]/, resposta: { corpo: [] } },
     { metodo: "GET", padrao: /rest[/]v1[/]caixa_movimentos[?]id=eq[.]/, resposta: { corpo: o.movimento ? [o.movimento] : [] } },
     { metodo: "GET", padrao: /rest[/]v1[/]caixa_movimentos[?]/, resposta: { corpo: o.movimentos || [] } },
@@ -151,6 +151,36 @@ test("caixa: a tela recebe as entradas, o esperado, o troco sugerido, os barbeir
   assert.deepEqual(r.body.profissionais, [{ id: BRUNO, nome: "Bruno" }], "só barbeiro ativo no vale");
   assert.equal(r.body.movimentos[0].profissional, "Bruno");
   assert.deepEqual(r.body.historico[1], { dia: "2026-01-10", contado: 200, esperado: 205, diferenca: -5, ficaTroco: 80, total: 410 });
+});
+
+test("caixa: a tela recebe a comissão de cada barbeiro no dia, menos o que já foi pago a ele pela gaveta (pedido do Tiago, 03/12)", async () => {
+  const agora = new Date().toISOString();
+  const pedidos = [
+    { id: "p1", dia: A.hoje(), status: "realizado", valor: "50", comissao_pct: "40", comissao_valor: null, profissional_id: BRUNO, forma_pagamento: "dinheiro" },
+    { id: "p2", dia: A.hoje(), status: "realizado", valor: "0", comissao_pct: "40", comissao_valor: "15", profissional_id: BRUNO, clube_assinante_id: "a1" },
+    { id: "p3", dia: A.hoje(), status: "confirmado", valor: "35", comissao_pct: null, comissao_valor: null, profissional_id: BRUNO },
+  ];
+  const movimentos = [
+    { id: MOV, tipo: "retirada", valor: "25", categoria: "vale", profissional_id: BRUNO, criado_em: agora },
+    { id: "m2", tipo: "retirada", valor: "5", categoria: "despesa", profissional_id: null, criado_em: agora },
+    { id: "m3", tipo: "reforco", valor: "50", categoria: null, profissional_id: null, criado_em: agora },
+  ];
+  const chamadas = A.instalarFetch(rotas({ caixa: aberto, pedidos, movimentos }));
+  const r = await A.chamar(equipe, { query: { area: "caixa" }, token: "token-dono" });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  const k = r.body.comissoes;
+  assert.deepEqual([k.de, k.ate], [A.hoje(), A.hoje()]);
+  assert.deepEqual(k.profissionais.map((p) => [p.nome, p.atendimentos, p.comissao, p.pago, p.falta]), [["Bruno", 2, 35, 25, 10]],
+    "20 do corte + 15 fixos do clube − 25 pagos; o confirmado não conta; quem saiu da equipe sem movimento não aparece");
+  const lido = chamadas.find((c) => /pedidos[?]barbearia_id=eq[.][^&]+&dia=eq[.]/.test(c.url)).url;
+  assert.ok(lido.includes("comissao_pct,comissao_valor"), "lê a comissão gravada em cada atendimento");
+});
+
+test("caixa: cartão de comissões do dia com Pagar já preenchido; a retirada para barbeiro virou Pagar barbeiro", () => {
+  const aba = ler("painel-caixa.js");
+  for (const t of ["el.comissoes", "Comissões de hoje", "\"Pagar \" + P.brl(p.falta)", 'retirada({ categoria: "vale", profissionalId: p.id, valor: p.falta })',
+    'vale: ["Pagar barbeiro"', 'vale: "Pago a barbeiros"', "selected: p.id === pre.profissionalId", 'P.link("financeiro.html") + "#comissoes"']) assert.ok(aba.includes(t), "painel-caixa.js: " + t);
+  assert.ok(aba.includes("onclick: function () { retirada(); }"), "o botão Retirada abre a janela sem nada preenchido (o clique não vira o pre)");
 });
 
 test("caixa: aba própria no painel do dono; o Financeiro mostra a situação e leva para a aba", () => {

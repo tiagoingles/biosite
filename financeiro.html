@@ -48,6 +48,7 @@ button.perigo{color:var(--erro)}
 .detalhe{display:flex;justify-content:space-between;gap:8px;font-size:13px}
 .detalhe b{font-variant-numeric:tabular-nums}
 .detalhe.total{border-top:1px solid var(--linha);padding-top:6px;font-weight:700}
+.dias .detalhe{padding:4px 0;border-top:1px solid var(--linha)}
 .detalhe.clube span{color:var(--cor-clube);font-weight:600}
 .aviso-card{font-size:12px;color:var(--aviso)}
 .estoque button{min-width:44px;min-height:40px;font-size:18px;line-height:1}
@@ -97,7 +98,7 @@ button.perigo{color:var(--erro)}
   <section class="largo" id="secCaixa" hidden>
     <div class="topo"><h2>Caixa do dia</h2><a class="botao" id="linkCaixa" href="painel-dono.html#caixa">Abrir a aba Caixa</a></div>
     <p class="note" id="caixaStatus"></p>
-    <p class="note">Abrir, retirar e fechar ficam na aba Caixa do painel. Aqui no Financeiro entram os gastos pagos com o dinheiro da gaveta, os vales dos barbeiros e as sobras e faltas dos fechamentos.</p>
+    <p class="note">Abrir, retirar e fechar ficam na aba Caixa do painel. Aqui no Financeiro entram os gastos pagos com o dinheiro da gaveta, o que foi pago aos barbeiros (descontado na comissão de cada um) e as sobras e faltas dos fechamentos.</p>
   </section>
 
   <section class="largo" id="secPeriodos" hidden>
@@ -113,9 +114,16 @@ button.perigo{color:var(--erro)}
     <div class="legenda" id="legendaGrafico" hidden><span><i style="background:var(--cor)"></i>Atendimentos</span><span><i style="background:var(--cor-clube)"></i>Mensalidades do clube</span></div>
   </section>
 
-  <section id="secComissoes" hidden>
+  <section class="largo" id="secComissoes" hidden>
     <h2>Comissão dos barbeiros</h2>
-    <p class="note">Quanto cada barbeiro recebe sobre o valor de cada atendimento realizado. Mudar a porcentagem vale para os próximos atendimentos; os já realizados mantêm a comissão do dia. No atendimento de assinante do clube, vale a comissão fixa do plano.</p>
+    <p class="note">Quanto cada barbeiro tem a receber pelos atendimentos realizados no período, menos o que já foi pago a ele pela gaveta (na aba Caixa, retirada "Pagar barbeiro"). Mudar a porcentagem vale para os próximos atendimentos; os já realizados mantêm a comissão do dia. No atendimento de assinante do clube, vale a comissão fixa do plano.</p>
+    <div class="linha" id="periodosComissao"></div>
+    <div class="linha" style="align-items:flex-end">
+      <label>De<input type="date" id="comDe"></label>
+      <label>Até<input type="date" id="comAte"></label>
+      <button type="button" id="comVer">Ver período</button>
+    </div>
+    <p class="note" id="comResumo"></p>
     <div id="listaComissoes"></div>
     <p class="msg" id="msgComissoes" role="status"></p>
   </section>
@@ -248,7 +256,7 @@ button.perigo{color:var(--erro)}
       ["secPeriodos", "secGrafico", "secComissoes", "secDespesas", "secInsumos", "secPrecos"].forEach(function (s) { $(s).hidden = false; });
       desenharPeriodos(j);
       desenharGrafico(j.serie, j.temClube);
-      desenharComissoes(j.comissoes);
+      carregarComissoes();
       desenharDespesas(j.despesas);
       desenharInsumos(j.insumos);
       desenharPrecos(j);
@@ -322,7 +330,7 @@ button.perigo{color:var(--erro)}
       // O que mais saiu da gaveta e não muda o lucro (o vale já está na comissão)
       if (j.temCaixa && (p.valesCaixa || p.retiradasDono || p.guardadoCaixa)) {
         c.appendChild(el("span", "note", "Saiu da gaveta (não muda o lucro)"));
-        [["valesCaixa", "Vales para barbeiros"], ["retiradasDono", "Retiradas do dono"], ["guardadoCaixa", "Guardado ou depositado"]].forEach(function (x) {
+        [["valesCaixa", "Pago a barbeiros (comissão e vales)"], ["retiradasDono", "Retiradas do dono"], ["guardadoCaixa", "Guardado ou depositado"]].forEach(function (x) {
           if (!p[x[0]]) return;
           var d = el("div", "detalhe");
           d.appendChild(el("span", null, x[1]));
@@ -360,17 +368,75 @@ button.perigo{color:var(--erro)}
     $("eixoFim").textContent = serie.length ? dataBr(serie[serie.length - 1].dia) : "";
   }
 
-  function desenharComissoes(lista) {
+  // Comissão de cada barbeiro num período (pedido do Tiago, 03/12): hoje, esta semana (desde segunda), este mês, o mês passado
+  // ou de tal a tal dia. Mostra a comissão, o que já foi pago pela gaveta, quanto falta pagar e o dia a dia de cada um.
+  var SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+  function maisDias(iso, n) { var d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function diaCurto(iso) { return SEMANA[new Date(iso + "T12:00:00Z").getUTCDay()] + " " + dataBr(iso); }
+  var PERIODOS_COMISSAO = [["hoje", "Hoje"], ["semana", "Esta semana"], ["mes", "Este mês"], ["passado", "Mês passado"]];
+  var periodoComissao = "mes";
+  function datasDoPeriodo(k) {
+    if (k === "hoje") return [hoje, hoje];
+    if (k === "semana") return [maisDias(hoje, -((new Date(hoje + "T12:00:00Z").getUTCDay() + 6) % 7)), hoje];
+    if (k === "passado") { var fim = maisDias(hoje.slice(0, 8) + "01", -1); return [fim.slice(0, 8) + "01", fim]; }
+    return [hoje.slice(0, 8) + "01", hoje];
+  }
+  function botoesDoPeriodo() {
+    var box = $("periodosComissao"); box.textContent = "";
+    PERIODOS_COMISSAO.forEach(function (x) {
+      var b = el("button", x[0] === periodoComissao ? "main" : null, x[1]);
+      b.type = "button";
+      b.setAttribute("aria-pressed", x[0] === periodoComissao ? "true" : "false");
+      b.onclick = function () { periodoComissao = x[0]; var p = datasDoPeriodo(x[0]); $("comDe").value = p[0]; $("comAte").value = p[1]; msg("msgComissoes", ""); carregarComissoes(); };
+      box.appendChild(b);
+    });
+  }
+  // De e até escritos à mão: nenhum botão fica marcado
+  $("comVer").onclick = function () { periodoComissao = ""; msg("msgComissoes", ""); carregarComissoes(); };
+  // Vindo do cartão "Comissões" do caixa (financeiro.html#comissoes): desce até esta parte uma vez, quando ela aparece
+  var rolarComissoes = location.hash === "#comissoes";
+  function carregarComissoes() {
+    if (!$("comDe").value || !$("comAte").value) { var p = datasDoPeriodo(periodoComissao || "mes"); $("comDe").value = p[0]; $("comAte").value = p[1]; }
+    botoesDoPeriodo();
+    Conta.api(caminho() + "&comissoes=1&de=" + $("comDe").value + "&ate=" + $("comAte").value).then(function (r) {
+      desenharComissoes(r);
+      if (rolarComissoes) { rolarComissoes = false; setTimeout(function () { $("secComissoes").scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); }
+    }).catch(function (err) { msg("msgComissoes", err.message, "erro"); });
+  }
+  function textoFalta(falta, comissao) {
+    return falta > 0 ? "Falta pagar " + brl(falta) : falta < 0 ? "Pago a mais " + brl(-falta) : comissao > 0 ? "Tudo pago" : "Nada a pagar";
+  }
+  function desenharComissoes(r) {
     var box = $("listaComissoes"); box.textContent = "";
+    var lista = r.profissionais || [];
+    $("comResumo").textContent = (r.de === r.ate ? diaCurto(r.de) : "De " + dataBr(r.de) + " até " + dataBr(r.ate)) + ": comissões " + brl(r.total.comissao)
+      + " · já pago " + brl(r.total.pago) + " · " + textoFalta(r.total.falta, r.total.comissao).replace(/^./, function (l) { return l.toLowerCase(); }) + ".";
     if (!lista.length) { box.appendChild(el("p", "vazio", "Nenhum barbeiro ativo na equipe.")); return; }
     lista.forEach(function (p) {
       var item = el("div", "item");
       var topo = el("div", "topo");
-      topo.appendChild(el("b", null, p.nome));
-      topo.appendChild(el("span", "note", p.atendimentos + " atend. no mês · faturamento " + brl(p.faturamento) + " · comissão " + brl(p.comissao)
-        + (p.vales ? " · vales pelo caixa " + brl(p.vales) + " · saldo depois dos vales " + brl(p.saldo) : "")));
+      topo.appendChild(el("b", null, p.nome + (p.ativo ? "" : " (saiu da equipe)")));
+      topo.appendChild(el("span", "pill" + (p.falta > 0 ? " aviso" : ""), textoFalta(p.falta, p.comissao)));
+      item.appendChild(topo);
+      item.appendChild(el("span", "note", p.atendimentos + (p.atendimentos === 1 ? " atendimento" : " atendimentos") + " · serviços " + brl(p.faturamento)
+        + " · comissão " + brl(p.comissao) + " · já pago " + brl(p.pago)));
+      // Dia a dia: só os dias com atendimento ou pagamento
+      if (p.dias.length > 1 || (p.dias.length && r.de !== r.ate)) {
+        var det = el("details", "dias");
+        det.appendChild(el("summary", null, "Dia a dia"));
+        // Uma frase por dia: no celular quebra como texto, sem duas colunas apertadas
+        p.dias.slice().reverse().forEach(function (d) {
+          var l = el("div", "detalhe"), t = el("span");
+          t.appendChild(el("b", null, diaCurto(d.dia)));
+          t.appendChild(document.createTextNode(" · " + d.atendimentos + (d.atendimentos === 1 ? " atendimento" : " atendimentos") + " · comissão " + brl(d.comissao) + (d.pago ? " · pago " + brl(d.pago) : "")));
+          l.appendChild(t);
+          det.appendChild(l);
+        });
+        item.appendChild(det);
+      }
+      if (!p.ativo) { box.appendChild(item); return; }
       var linha = el("div", "linha");
-      var inp = el("input"); inp.type = "number"; inp.min = "0"; inp.max = "100"; inp.step = "1"; inp.value = p.comissaoPct;
+      var inp = el("input"); inp.type = "number"; inp.min = "0"; inp.max = "100"; inp.step = "1"; inp.value = p.comissaoPct == null ? "" : p.comissaoPct;
       inp.style.width = "120px"; inp.setAttribute("aria-label", "Comissão de " + p.nome + " em porcentagem");
       var btn = el("button", "main", "Salvar comissão");
       btn.onclick = function () {
@@ -379,7 +445,7 @@ button.perigo{color:var(--erro)}
           .catch(function (err) { msg("msgComissoes", err.message, "erro"); });
       };
       linha.appendChild(el("span", "note", "Comissão (%)")); linha.appendChild(inp); linha.appendChild(btn);
-      item.appendChild(topo); item.appendChild(linha);
+      item.appendChild(linha);
       box.appendChild(item);
     });
   }

@@ -6,6 +6,8 @@
 // custo e lucro de cada dia (pedido do Tiago, 03/12). Com o caixa aberto, o dono também ajusta o valor e a forma que o cliente
 // pagou em cada atendimento, registra uma venda de produto esquecida e ajusta ou desfaz uma venda (fase 49), e registra um
 // atendimento que ficou de fora da agenda, já perguntando como o cliente pagou.
+// Comissões do dia (pedido do Tiago, 03/12): quanto cada barbeiro fez de comissão no dia, quanto já foi pago a ele pela gaveta e
+// quanto falta; "Pagar" abre a retirada "Pagar barbeiro" já preenchida. Semana, mês ou outro período ficam no Financeiro.
 (function () {
   "use strict";
   var P = window.Painel, h = P.h;
@@ -22,12 +24,12 @@
   // Para onde foi o dinheiro da retirada: [nome, explicação, exemplo de descrição]
   var CATEGORIAS = {
     despesa: ["Pagar uma despesa", "Café, limpeza, uma conta… Entra como gasto no Financeiro.", "Ex.: café e açúcar"],
-    vale: ["Vale para barbeiro", "Adiantamento. Aparece ao lado da comissão dele no Financeiro.", "Ex.: adiantamento da semana"],
+    vale: ["Pagar barbeiro", "Comissão ou vale (adiantamento). Desconta do que ele tem a receber.", "Ex.: comissão de hoje"],
     dono: ["Retirada do dono", "Dinheiro que você tira para você. Não conta como gasto.", "Ex.: retirada do dia"],
     guardar: ["Guardar ou depositar", "Levar para o cofre ou para o banco. Só sai da gaveta.", "Ex.: depósito no banco"],
   };
-  var NA_CONTA = { despesa: "Despesas pagas", vale: "Vales para barbeiros", dono: "Retiradas do dono", guardar: "Guardado ou depositado" };
-  var NO_REGISTRO = { despesa: "Despesa", vale: "Vale", dono: "Retirada do dono", guardar: "Guardado ou depositado" };
+  var NA_CONTA = { despesa: "Despesas pagas", vale: "Pago a barbeiros", dono: "Retiradas do dono", guardar: "Guardado ou depositado" };
+  var NO_REGISTRO = { despesa: "Despesa", vale: "Pago ao barbeiro", dono: "Retirada do dono", guardar: "Guardado ou depositado" };
 
   function api(corpo) {
     if (corpo) return P.api("/api/equipe?area=caixa", { corpo: Object.assign({ dia: dia || undefined }, corpo) });
@@ -82,7 +84,8 @@
     el.hist = h("section", { class: "cartao", hidden: true });
     el.resultado = h("section", { class: "cartao", hidden: true });
     el.dias = h("section", { class: "cartao", hidden: true });
-    P.trocar(raiz, [el.avisos, el.kpis, h("div", { class: "coluna" }, [el.principal, el.resultado, el.movs]), h("div", { class: "coluna" }, [el.conta, el.entradas, el.vendas, el.dias, el.hist])]);
+    el.comissoes = h("section", { class: "cartao", hidden: true });
+    P.trocar(raiz, [el.avisos, el.kpis, h("div", { class: "coluna" }, [el.principal, el.comissoes, el.resultado, el.movs]), h("div", { class: "coluna" }, [el.conta, el.entradas, el.vendas, el.dias, el.hist])]);
   }
 
   function carregar() {
@@ -108,6 +111,7 @@
     desenharEntradas(j, c);
     desenharVendas(j, c);
     desenharMovimentos(j, c);
+    desenharComissoes(j, c, ehHoje);
     desenharResultado(j);
     desenharDias(j);
     desenharHistorico(j);
@@ -329,7 +333,7 @@
     if (j.entradas.dinheiro) partes.push("+ " + P.brl(j.entradas.dinheiro) + " em dinheiro");
     if (j.reforcos) partes.push("+ " + P.brl(j.reforcos) + " de reforço");
     if (j.retiradas) partes.push("− " + P.brl(j.retiradas) + " de retiradas");
-    var ret = h("button", { type: "button", class: "botao g", onclick: retirada }, [P.icone("baixar"), "Retirada"]);
+    var ret = h("button", { type: "button", class: "botao g", onclick: function () { retirada(); } }, [P.icone("baixar"), "Retirada"]);
     var ref = h("button", { type: "button", class: "botao g", onclick: reforco }, [P.icone("mais_um"), "Reforço"]);
     var fec = h("button", { type: "button", class: "botao principal g cheio", onclick: fechar }, [P.icone("check"), "Fechar o caixa"]);
     P.trocar(el.principal, [
@@ -413,6 +417,40 @@
       h("h2", { texto: "Retiradas e reforços" }),
       lista.length ? h("div", { class: "lista" }, lista)
         : h("p", { class: "nota p", texto: aberto ? "Nada ainda. Tirou dinheiro da gaveta? Toque em \"Retirada\"." : "Nenhuma retirada ou reforço neste dia." }),
+    ]);
+  }
+
+  // Comissões do dia (pedido do Tiago, 03/12): a comissão de cada barbeiro nos atendimentos realizados no dia, o que já foi pago
+  // a ele pela gaveta neste dia (retirada "Pagar barbeiro") e o que falta. Com o caixa aberto, "Pagar" abre a retirada preenchida.
+  function desenharComissoes(j, c, ehHoje) {
+    var k = j.comissoes;
+    el.comissoes.hidden = !k || !k.profissionais.length;
+    if (el.comissoes.hidden) return;
+    var aberto = !!c && !c.fechado_em;
+    var naEquipe = {};
+    (j.profissionais || []).forEach(function (p) { naEquipe[p.id] = true; });
+    var t = k.total;
+    var selo = t.falta > 0 ? h("span", { class: "selo selo-info", texto: "Falta " + P.brl(t.falta) })
+      : t.comissao > 0 && t.falta === 0 ? h("span", { class: "selo selo-ok", texto: "Tudo pago" }) : null;
+    var linhas = k.profissionais.filter(function (p) { return p.atendimentos || p.pago; }).map(function (p) {
+      var detalhe = [plural(p.atendimentos, "atendimento", "atendimentos"), "comissão " + P.brl(p.comissao), p.pago ? "já pago " + P.brl(p.pago) : ""].filter(Boolean).join(" · ");
+      if (!p.comissao && p.comissaoPct == null && p.atendimentos) detalhe += " · sem % de comissão (defina no Financeiro)";
+      var direita;
+      if (aberto && p.falta > 0 && naEquipe[p.id]) {
+        direita = h("button", { type: "button", class: "botao p principal", texto: "Pagar " + P.brl(p.falta) });
+        direita.onclick = function () { retirada({ categoria: "vale", profissionalId: p.id, valor: p.falta }); };
+      } else if (p.falta > 0) direita = h("span", { class: "selo selo-info", texto: "Falta " + P.brl(p.falta) });
+      else if (p.falta < 0) direita = h("span", { class: "selo selo-neutro", texto: "Pago a mais " + P.brl(-p.falta) });
+      else direita = h("span", { class: "selo selo-ok", texto: p.comissao ? "Tudo pago" : "Sem comissão" });
+      return h("div", { class: "cx-mov" }, [h("div", { class: "cresce" }, [h("b", { texto: p.nome }), h("small", { texto: detalhe })]), direita]);
+    });
+    var nota = aberto ? "\"Pagar\" registra uma retirada da gaveta para o barbeiro e desconta do que falta. "
+      : c ? "Para pagar pela gaveta, reabra o caixa. " : ehHoje ? "Para pagar pela gaveta, abra o caixa. " : "";
+    P.trocar(el.comissoes, [
+      h("div", { class: "cartao-topo" }, [h("h2", { texto: ehHoje ? "Comissões de hoje" : "Comissões de " + P.dataBr(j.dia) }), selo]),
+      linhas.length ? h("div", { class: "lista" }, linhas)
+        : h("p", { class: "nota p", texto: ehHoje ? "Nenhum atendimento realizado hoje ainda." : "Nenhum atendimento realizado neste dia." }),
+      h("p", { class: "nota p" }, [nota + "Semana, mês ou outro período: ", h("a", { href: P.link("financeiro.html") + "#comissoes", texto: "comissões no Financeiro" }), "."]),
     ]);
   }
 
@@ -545,13 +583,15 @@
   }
 
   // ---------- janelas ----------
-  function retirada() {
-    var valor = campoValor("Valor (R$)", "");
-    var desc = campoTexto("Descrição (opcional)", CATEGORIAS.despesa[2]);
+  // pre (opcional): { categoria, profissionalId, valor }. O "Pagar" do cartão de comissões abre já com o barbeiro e o que falta.
+  function retirada(pre) {
+    pre = pre || {};
+    var valor = campoValor("Valor (R$)", pre.valor > 0 ? valorBr(pre.valor) : "");
     var barbeiros = dados.profissionais || [];
-    var escolhida = "despesa";
-    var selBarbeiro = h("select", null, [h("option", { value: "", texto: "Escolha o barbeiro" })].concat(barbeiros.map(function (p) { return h("option", { value: p.id, texto: p.nome }); })));
-    var campoBarbeiro = h("label", { class: "campo", hidden: true }, [h("span", { texto: "Barbeiro" }), selBarbeiro]);
+    var escolhida = CATEGORIAS[pre.categoria] && (pre.categoria !== "vale" || barbeiros.length) ? pre.categoria : "despesa";
+    var desc = campoTexto("Descrição (opcional)", CATEGORIAS[escolhida][2]);
+    var selBarbeiro = h("select", null, [h("option", { value: "", texto: "Escolha o barbeiro" })].concat(barbeiros.map(function (p) { return h("option", { value: p.id, texto: p.nome, selected: p.id === pre.profissionalId }); })));
+    var campoBarbeiro = h("label", { class: "campo", hidden: escolhida !== "vale" }, [h("span", { texto: "Barbeiro" }), selBarbeiro]);
     var opcoes = Object.keys(CATEGORIAS).filter(function (k) { return k !== "vale" || barbeiros.length; }).map(function (k) {
       var radio = h("input", { type: "radio", name: "categoria", value: k, checked: k === escolhida });
       radio.onchange = function () { escolhida = k; campoBarbeiro.hidden = k !== "vale"; desc.input.placeholder = CATEGORIAS[k][2]; };
@@ -569,12 +609,12 @@
       acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Registrar retirada", classe: "principal", valor: "ok" }],
       validar: function () {
         if (!(numero(valor.input.value) > 0)) return "Informe o valor. Ex.: 50,00";
-        if (escolhida === "vale" && !selBarbeiro.value) return "Escolha o barbeiro do vale.";
+        if (escolhida === "vale" && !selBarbeiro.value) return "Escolha o barbeiro.";
         return "";
       },
     }).then(function (r) {
       if (r.valor !== "ok") return;
-      enviar({ acao: "movimento", tipo: "retirada", valor: valor.input.value, categoria: escolhida, profissionalId: escolhida === "vale" ? selBarbeiro.value : undefined, motivo: desc.input.value }, "Retirada registrada.");
+      enviar({ acao: "movimento", tipo: "retirada", valor: valor.input.value, categoria: escolhida, profissionalId: escolhida === "vale" ? selBarbeiro.value : undefined, motivo: desc.input.value }, escolhida === "vale" ? "Pagamento ao barbeiro registrado." : "Retirada registrada.");
     });
   }
 

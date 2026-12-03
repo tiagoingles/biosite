@@ -138,7 +138,8 @@ test("caixa no Financeiro: gasto pago pela gaveta sai do lucro, sobra ou falta e
   assert.deepEqual([bruno.vales, bruno.saldo], [50, Math.round((bruno.comissao - 50) * 100) / 100], "o vale de outubro não entra no mês");
   assert.deepEqual([com.comissoes.find((c) => c.id === "b2").vales, sem.comissoes[0].vales], [0, 0]);
   const html = fs.readFileSync(path.join(__dirname, "..", "financeiro.html"), "utf8");
-  for (const t of ["Gastos pagos pelo caixa", "Sobras e faltas do caixa", "Vales para barbeiros", "vales pelo caixa"]) assert.ok(html.includes(t), t);
+  // O que foi pago aos barbeiros pela gaveta (comissão e vales) desconta na comissão de cada um (pedido do Tiago, 03/12)
+  for (const t of ["Gastos pagos pelo caixa", "Sobras e faltas do caixa", "Pago a barbeiros (comissão e vales)", "já pago "]) assert.ok(html.includes(t), t);
 });
 
 test("o financeiro lê as retiradas e os fechamentos do caixa da própria barbearia", async () => {

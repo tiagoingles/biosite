@@ -258,7 +258,15 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         const fin = D.financeiroPreviaDados();
         const doMes = resultadosPorDia(iv.de, iv.ate, fin);
         const resultado = doMes.find((x) => x.dia === diaVisto) || resultadosPorDia(diaVisto, diaVisto, fin)[0] || null;
-        const comuns = { hoje, trocoSugerido: 100, profissionais: equipe, historico, abertoAntes: null, resultado, diaADia: diaADiaDe(mesVisto, iv, doMes), taxas: fin.taxas };
+        // Comissões do dia: hoje com os atendimentos e as retiradas do caixa da prévia; outro dia com as linhas do Financeiro.
+        // Atendimento da prévia sem a porcentagem gravada fica com a do barbeiro (o servidor grava no Realizado).
+        const { comissoesDoPeriodo } = require("../lib/financeiro-calculo");
+        const pctDe = (id) => (id === "b2" ? 45 : 40);
+        const equipePct = equipe.map((p) => ({ ...p, comissao_pct: pctDe(p.id) }));
+        const comissoes = diaVisto === hoje
+          ? comissoesDoPeriodo(hoje, hoje, { pedidos: doDia.map((p) => (p.comissao_pct == null && p.comissao_valor == null ? { ...p, comissao_pct: pctDe(p.profissional_id) } : p)), retiradas: caixaMovPrev.filter((m) => m.tipo === "retirada").map((m) => ({ ...m, dia: hoje })), profissionais: equipePct })
+          : comissoesDoPeriodo(diaVisto, diaVisto, { pedidos: fin.pedidos, retiradas: fin.retiradasCaixa, profissionais: equipePct });
+        const comuns = { hoje, trocoSugerido: 100, profissionais: equipe, historico, abertoAntes: null, resultado, diaADia: diaADiaDe(mesVisto, iv, doMes), taxas: fin.taxas, comissoes };
         const antigo = q.dia && q.dia !== hoje ? passados.find((x) => x.dia === q.dia) : null;
         if (q.dia && q.dia !== hoje) {
           const caixa = antigo ? { id: "cx-" + antigo.dia, dia: antigo.dia, troco: antigo.troco, aberto_em: antigo.dia + "T11:05:00Z", fechado_em: antigo.dia + "T22:40:00Z", contado: antigo.contado, esperado: antigo.esperado, fica_troco: antigo.fica, observacao: antigo.por.despesa ? "Faltou o troco de um cliente." : "", resumo: { entradas: antigo.entradas, total: historico.find((x) => x.dia === antigo.dia).total, troco: antigo.troco, retiradas: antigo.por.despesa, retiradasPor: antigo.por, reforcos: 0, recolhido: antigo.contado - antigo.fica } } : null;
@@ -274,6 +282,15 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         return json(res, 200, { ...comuns, dia: hoje, caixa: D.caixaPrev, movimentos, ...c, pendentes: semRealizado.length, semRealizado, realizados, vendas: vendasHoje.map(linhaVenda) });
       }
       if (q.area === "financeiro") {
+        // Comissões de um período (pedido do Tiago, 03/12): as linhas do Financeiro e os pagamentos feitos hoje no caixa da prévia
+        if (metodo === "GET" && q.comissoes) {
+          const { comissoesDoPeriodo } = require("../lib/financeiro-calculo");
+          if (!q.de || !q.ate) return json(res, 400, { message: "Escolha as duas datas: de e até." });
+          if (q.de > q.ate) return json(res, 400, { message: "A primeira data vem depois da segunda. Troque as datas." });
+          const fin = D.financeiroPreviaDados();
+          const retiradas = fin.retiradasCaixa.concat(caixaMovPrev.filter((m) => m.tipo === "retirada").map((m) => ({ ...m, dia: hoje })));
+          return json(res, 200, comissoesDoPeriodo(q.de, q.ate > hoje ? hoje : q.ate, { pedidos: fin.pedidos, retiradas, profissionais: fin.profissionais }));
+        }
         if (metodo === "GET") return json(res, 200, { ...financeiroPrevia(), plataforma: false });
         return json(res, 200, { ok: true });
       }

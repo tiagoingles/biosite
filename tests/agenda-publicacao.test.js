@@ -481,7 +481,9 @@ test("dia mudado 'sem almoço' não fica travado pelo almoço do horário padrã
 });
 
 test("Voltar ao horário de sempre regrava o dia pelo padrão (origem 'sempre'); sem padrão salvo, recusa", async () => {
-  const dia = somaDias(hojeBr(), 2);
+  // Um dia de trabalho (seg a sáb): "daqui a 2 dias" cai num domingo quando o teste roda na sexta (falhava toda sexta-feira)
+  let dia = somaDias(hojeBr(), 2);
+  if (new Date(dia + "T12:00:00Z").getUTCDay() === 0) dia = somaDias(dia, 1);
   const b = bancoFalso({ agendaDia: [linhaDia({ dia, origem: "dia", inicio: "10:00:00", fim: "11:00:00", almoco_inicio: null, almoco_fim: null })] });
   await assert.rejects(agenda.voltarAoPadrao(UUIDS.bruno, dia), /horário de sempre/);
   await agenda.salvarPadrao(UUIDS.bruno, SEMANA({ 1: { fim: "19:00" }, 2: { fim: "19:00" }, 3: { fim: "19:00" }, 4: { fim: "19:00" }, 5: { fim: "19:00" }, 6: { fim: "19:00" } }));

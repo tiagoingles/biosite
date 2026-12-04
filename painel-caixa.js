@@ -390,6 +390,7 @@
       h("h2", { texto: "Conta da gaveta" }),
       h("div", { class: "cx-linhas" }, linhas),
       h("p", { class: "nota p", texto: fora.length ? "Fora da gaveta (entra direto na conta): " + fora.join(" · ") + "." : "Pix e cartão não passam pela gaveta: entram direto na conta." }),
+      r.entradas.presente ? h("p", { class: "nota p", texto: textoPresente(r.entradas.presente) }) : null,
     ]);
   }
 
@@ -433,7 +434,7 @@
     var selo = t.falta > 0 ? h("span", { class: "selo selo-info", texto: "Falta " + P.brl(t.falta) })
       : t.comissao > 0 && t.falta === 0 ? h("span", { class: "selo selo-ok", texto: "Tudo pago" }) : null;
     var linhas = k.profissionais.filter(function (p) { return p.atendimentos || p.pago; }).map(function (p) {
-      var detalhe = [plural(p.atendimentos, "atendimento", "atendimentos"), "comissão " + P.brl(p.comissao), p.pago ? "já pago " + P.brl(p.pago) : ""].filter(Boolean).join(" · ");
+      var detalhe = [plural(p.atendimentos, "atendimento", "atendimentos"), p.presente ? "cartão presente " + P.brl(p.presente) : "", "comissão " + P.brl(p.comissao), p.pago ? "já pago " + P.brl(p.pago) : ""].filter(Boolean).join(" · ");
       if (!p.comissao && p.comissaoPct == null && p.atendimentos) detalhe += " · sem % de comissão (defina no Financeiro)";
       var direita;
       if (aberto && p.falta > 0 && naEquipe[p.id]) {
@@ -487,6 +488,8 @@
   var QTD = { servicos: ["atendimento", "atendimentos"], clube: ["mensalidade", "mensalidades"], produtos: ["unidade", "unidades"], protese: ["peça", "peças"] };
   var SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
   function plural(n, um, varios) { return n + " " + (n === 1 ? um : varios); }
+  // "Cartão presente: R$ 50,00 (não entra dinheiro)." O serviço foi dado de presente: o barbeiro recebe a comissão, a gaveta não muda.
+  function textoPresente(valor, qtd) { return "Cartão presente: " + P.brl(valor) + (qtd ? " em " + plural(qtd, "atendimento", "atendimentos") : "") + " (não entra dinheiro)."; }
   // 1.554,00 (a tabela avisa que os valores são em reais)
   function numBr(n) { return Number(n || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function diaMes(iso) { return SEMANA[new Date(iso + "T12:00:00Z").getUTCDay()] + " " + iso.slice(8, 10) + "/" + iso.slice(5, 7); }
@@ -513,6 +516,8 @@
     if (r.diferencaCaixa) linhas.push(linha(r.diferencaCaixa > 0 ? "+ Sobra no fechamento da gaveta" : "− Falta no fechamento da gaveta", Math.abs(r.diferencaCaixa)));
     linhas.push(linha(r.lucro < 0 ? "= Prejuízo do dia" : "= Lucro do dia", Math.abs(r.lucro), "total " + (r.lucro < 0 ? "neg" : "pos")));
     var notas = ["Pix e cartão entram no faturamento, mesmo sem passar pela gaveta.", "Gastos fixos: o valor do mês dividido por 30.", "É a mesma conta do Financeiro."];
+    // Cartão presente (fase 51): não é receita; a comissão do barbeiro já está nos custos
+    if (r.presente && r.presente.valor) notas.unshift(textoPresente(r.presente.valor, r.presente.qtd) + " A comissão do barbeiro entra nos custos.");
     if (j.pendentes) notas.unshift((j.pendentes === 1 ? "1 atendimento sem Realizado ainda não entra" : j.pendentes + " atendimentos sem Realizado ainda não entram") + " nesta conta.");
     // Taxa da maquininha (opcional): o que já foi informado e o botão para informar ou mudar
     var t = j.taxas || {};

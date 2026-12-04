@@ -328,6 +328,8 @@ button.perigo{color:var(--erro)}
           c.appendChild(d);
         });
       }
+      // Cartão presente (pedido da Dom Manolo, 04/12): o serviço foi dado de presente. Não entra no faturamento; a comissão do barbeiro está em Comissões.
+      if (p.presente) c.appendChild(el("span", "note", "Cartão presente: " + brl(p.presente) + (p.atendimentosPresente ? " em " + p.atendimentosPresente + (p.atendimentosPresente === 1 ? " atendimento" : " atendimentos") : "") + " (não entra dinheiro; a comissão do barbeiro está em Comissões)."));
       // O que mais saiu da gaveta e não muda o lucro (o vale já está na comissão)
       if (j.temCaixa && (p.valesCaixa || p.retiradasDono || p.guardadoCaixa)) {
         c.appendChild(el("span", "note", "Saiu da gaveta (não muda o lucro)"));
@@ -461,7 +463,7 @@ button.perigo{color:var(--erro)}
       topo.appendChild(el("b", null, p.nome + (p.ativo ? "" : " (saiu da equipe)")));
       topo.appendChild(el("span", "pill" + (p.falta > 0 ? " aviso" : ""), textoFalta(p.falta, p.comissao)));
       item.appendChild(topo);
-      item.appendChild(el("span", "note", p.atendimentos + (p.atendimentos === 1 ? " atendimento" : " atendimentos") + " · serviços " + brl(p.faturamento)
+      item.appendChild(el("span", "note", p.atendimentos + (p.atendimentos === 1 ? " atendimento" : " atendimentos") + " · serviços " + brl(p.faturamento) + (p.presente ? " · cartão presente " + brl(p.presente) : "")
         + " · comissão " + brl(p.comissao) + " · já pago " + brl(p.pago)));
       // Pagar daqui (pedido do Tiago, 03/12): já vem com o que falta no período escolhido
       if (p.ativo || p.falta > 0) {

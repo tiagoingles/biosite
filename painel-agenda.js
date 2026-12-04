@@ -451,7 +451,7 @@
   function editarValor(p, ctx) {
     var campo = h("input", { name: "valor", inputmode: "decimal", placeholder: "Ex.: 40,00", value: p.valor == null ? "" : String(p.valor).replace(".", ",") });
     // Realizado: dá para corrigir a forma de pagamento escolhida
-    var forma = p.status === "realizado" ? h("select", { "aria-label": "Forma de pagamento" }, [h("option", { value: "", texto: "Não informada" })].concat(P.FORMAS.map(function (f) { var o = h("option", { value: f[0], texto: f[1] }); if (p.forma_pagamento === f[0]) o.selected = true; return o; }))) : null;
+    var forma = p.status === "realizado" ? h("select", { "aria-label": "Forma de pagamento" }, [h("option", { value: "", texto: "Não informada" })].concat(P.FORMAS_ATENDIMENTO.map(function (f) { var o = h("option", { value: f[0], texto: f[1] }); if (p.forma_pagamento === f[0]) o.selected = true; return o; }))) : null;
     P.janela({
       titulo: "Valor do atendimento",
       conteudo: h("div", { class: "grade" }, [h("label", { class: "campo" }, ["Valor em R$ (deixe vazio para tirar)", campo]), forma ? h("label", { class: "campo" }, ["Forma de pagamento", forma]) : null, h("p", { class: "nota p", texto: "Use para desconto ou serviço extra. O valor entra no financeiro quando o atendimento é realizado." })]),

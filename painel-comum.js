@@ -233,7 +233,10 @@
   // Forma de pagamento (fase 31): no atendimento realizado e na venda de produto
   // "parcelado" = crédito parcelado (fase 48): a maquininha cobra outra taxa, que o dono pode informar na aba Caixa
   P.FORMAS = [["dinheiro", "Dinheiro"], ["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito"], ["parcelado", "Crédito parcelado"]];
-  P.formaNome = function (v) { var f = P.FORMAS.filter(function (x) { return x[0] === v; })[0]; return f ? f[1] : ""; };
+  // Cartão presente (fase 51, pedido da Dom Manolo): só no atendimento, nunca na venda de produto. O atendimento guarda o
+  // preço do serviço e o barbeiro recebe a comissão, mas não entra dinheiro (fora da gaveta, do faturamento e do gasto do cliente).
+  P.FORMAS_ATENDIMENTO = P.FORMAS.concat([["presente", "Cartão presente"]]);
+  P.formaNome = function (v) { var f = P.FORMAS_ATENDIMENTO.filter(function (x) { return x[0] === v; })[0]; return f ? f[1] : ""; };
   // Um toque na forma: resolve com ela, ou null se voltou.
   // opcoes.valor (no Realizado, pedido do Tiago em 02/12: o preço pode variar e quem atende informa): mostra o valor
   // de sempre; se o cliente pagou outro, a pessoa toca em "Mudar valor" e corrige antes de escolher a forma. Aí resolve
@@ -256,7 +259,7 @@
       conteudo: h("div", { class: "grade" }, [
         detalhe ? h("p", { class: "nota p", texto: detalhe }) : null,
         caixaValor,
-        h("div", { class: "formas-pag" }, P.FORMAS.map(function (f) { return h("button", { value: f[0], class: "botao", texto: f[1] }); })),
+        h("div", { class: "formas-pag" }, P.FORMAS_ATENDIMENTO.map(function (f) { return h("button", { value: f[0], class: "botao", texto: f[1] }); })),
       ]),
       acoes: [{ texto: "Voltar", valor: "cancelar" }],
       validar: campo ? function () {

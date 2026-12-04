@@ -25,6 +25,8 @@ const LINK_PREVIA = "/gw-barbearia?confirmar=8c484a0d-d00c-4915-971c-39f2a6c1e1c
 const P = (extra) => ({ id: "p" + seq++, codigo: "K" + (100 + seq), servico: "Corte degradê", profissional: "Bruno", profissional_id: "b1", dia: hoje, horario: "10:00", horario_fim: "10:40", duracao_min: 40, cliente: "Carlos Souza", observacao: "", status: "confirmado", motivo: null, valor: 40, comissao_pct: null, simulado: false, ...extra });
 let pedidos = [
   P({ horario: "09:00", horario_fim: "09:30", duracao_min: 30, servico: "Corte social", cliente: "João Pedro", status: "realizado", valor: 35, comissao_pct: 40, forma_pagamento: "dinheiro" }),
+  // Cartão presente (fase 51): o dono deu o corte; o Rafael recebe a comissão, mas não entra dinheiro
+  P({ horario: "08:30", horario_fim: "09:00", duracao_min: 30, servico: "Corte social", cliente: "Tio do Bruno", status: "realizado", valor: 35, comissao_pct: 40, forma_pagamento: "presente", profissional: "Rafael", profissional_id: "b2" }),
   P({ horario: "10:00", cliente: "Carlos Souza", status: "confirmado", cliente_id: "c9", clientes: { nome: "Carlos Souza", telefone: "81999990009" } }),
   P({ horario: "11:30", horario_fim: "12:20", duracao_min: 50, servico: "Corte + barba", cliente: "Rafael Lima", status: "avulso", valor: 60, profissional: "Rafael", profissional_id: "b2" }),
   P({ horario: "14:00", horario_fim: "14:30", duracao_min: 30, servico: "Barba tradicional", cliente: "Marcos Vinícius", status: "pendente", valor: 25, observacao: "Prefiro máquina 2 nas laterais" }),
@@ -189,6 +191,8 @@ function financeiroPreviaDados() {
     // Assinantes do clube: perto de 1 atendimento a cada 3 dias, com a comissão fixa do plano
     if (rnd() < 0.35) lista.push({ id: `fc${i}`, dia, status: "realizado", valor: 0, comissao_pct: 40, comissao_valor: 15, clube_assinante_id: "a1", profissional_id: "b1", profissional: "Bruno", servico: "Corte degradê", simulado: false });
   }
+  // Cartão presente (fase 51): hoje o dono deu um corte; o Rafael recebe a comissão, mas não entra dinheiro
+  lista.push({ id: "fpresente", dia: hoje, status: "realizado", valor: 35, comissao_pct: 45, comissao_valor: null, clube_assinante_id: null, profissional_id: "b2", profissional: "Rafael", servico: "Corte social", forma_pagamento: "presente", simulado: false });
   return {
     taxas: taxasPrev,
     pedidos: lista,
@@ -286,7 +290,7 @@ function painel(dia) {
     servicos: [{ nome: "Barba tradicional", preco: 25 }, { nome: "Corte degradê", preco: 40 }, { nome: "Corte social", preco: 35 }, { nome: "Corte + barba", preco: 60 }],
     proximo: dia === hoje ? ativos.find((p) => p.status !== "realizado" && p.horario >= "10:00") || null : null,
     kpis: {
-      dia: { agendados: ativos.length, pendentes: doDia.filter((p) => p.status === "pendente").length, confirmados: 2, realizados: doDia.filter((p) => p.status === "realizado").length, faturamentoPrevisto: soma(ativos), faturamentoRealizado: soma(doDia.filter((p) => p.status === "realizado")), ocupacao: 27 },
+      dia: { agendados: ativos.length, pendentes: doDia.filter((p) => p.status === "pendente").length, confirmados: 2, realizados: doDia.filter((p) => p.status === "realizado").length, faturamentoPrevisto: soma(ativos.filter((p) => p.forma_pagamento !== "presente")), faturamentoRealizado: soma(doDia.filter((p) => p.status === "realizado" && p.forma_pagamento !== "presente")), ocupacao: 27 },
       ultimos30: { atendimentos: 212, faturamento: 8934.5, ticketMedio: 42.14, faltas: 9, taxaFaltas: 4.1 },
       mes: { atendimentos: 31, faturamento: 1302, comissao: 520.8 },
     },

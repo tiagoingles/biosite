@@ -26,7 +26,7 @@ test("conta do caixa: esperado = troco + dinheiro + reforços - retiradas; entra
     ],
     [{ quantidade: -1, preco_unit: "35.00", forma_pagamento: "credito" }]
   );
-  assert.deepEqual(r.entradas, { dinheiro: 70, pix: 45, debito: 0, credito: 35, parcelado: 0, sem: 0 });
+  assert.deepEqual(r.entradas, { dinheiro: 70, pix: 45, debito: 0, credito: 35, parcelado: 0, presente: 0, sem: 0 });
   assert.equal(r.total, 150);
   assert.equal(r.esperado, 100, "50 + 70 + 20 - 30 - 10");
   assert.deepEqual(r.retiradasPor, { despesa: 30, vale: 0, dono: 0, guardar: 10 }, "retirada antiga, sem destino, conta como guardar");
@@ -82,7 +82,7 @@ test("caixa: retirada e reforço só no caixa aberto; fechar grava o esperado, o
   assert.deepEqual(r.body, { esperado: 60, contado: 55, diferenca: -5, ficaTroco: 50, recolhido: 5 }, "50 de troco + 40 em dinheiro - 30 de retirada; faltaram 5; sem resposta, fica o troco da abertura");
   const fecha = chamadas.find((c) => c.metodo === "PATCH");
   assert.ok(fecha.url.includes(`id=eq.${CAIXA}&fechado_em=is.null`), "só fecha o que está aberto");
-  assert.deepEqual(fecha.corpo.resumo.entradas, { dinheiro: 40, pix: 0, debito: 0, credito: 0, parcelado: 0, sem: 0 });
+  assert.deepEqual(fecha.corpo.resumo.entradas, { dinheiro: 40, pix: 0, debito: 0, credito: 0, parcelado: 0, presente: 0, sem: 0 });
   assert.deepEqual([fecha.corpo.fica_troco, fecha.corpo.resumo.recolhido, fecha.corpo.resumo.retiradasPor.guardar], [50, 5, 30]);
   estado = { ...estado, fechado_em: new Date().toISOString() };
   assert.equal((await post({ acao: "movimento", tipo: "reforco", valor: "10" })).statusCode, 409, "caixa fechado não recebe movimento");

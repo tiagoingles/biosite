@@ -321,7 +321,7 @@ test("o financeiro lê os produtos de preço variável da própria barbearia e m
   assert.deepEqual([r.body.resumo.dia.lucroProdutos, r.body.temVariaveis], [1500, true]);
   assert.deepEqual(r.body.variaveis.vendas.map((v) => [v.produto, v.pegouPor, v.vendeuPor, v.lucro]), [["Prótese capilar", 1500, 3000, 1500]]);
   const consulta = chamadas.find((c) => /\/rest\/v1\/produtos\?/.test(c.url)).url;
-  assert.ok(consulta.includes(`barbearia_id=eq.${UUIDS.barbearia}`) && consulta.includes("preco_variavel=eq.true"), consulta);
+  assert.ok(consulta.includes(`barbearia_id=eq.${UUIDS.barbearia}`) && consulta.includes("or=(preco_variavel.eq.true,nome.ilike."), consulta);
 });
 
 test("telas: cadastro com a opção de preço variável, 'Pegou por' e 'Vendeu por' na venda, e a lista de vendas no Financeiro", () => {

@@ -38,7 +38,8 @@ function doIntervalo(url) {
 
 function rotas(o = {}) {
   return [
-    { metodo: "GET", padrao: /\/rest\/v1\/produtos\?barbearia_id=eq\.[^&]+&preco_variavel=eq\.true/, resposta: { corpo: o.semVariaveis ? [] : [{ id: PROTESE, nome: "Prótese capilar", ativo: true }] } },
+    // Prótese = preço variável ou nome que começa com "Prótese" (04/12: a Dom Manolo cadastra cada modelo como produto de estoque)
+    { metodo: "GET", padrao: /\/rest\/v1\/produtos\?barbearia_id=eq\.[^&]+&or=\(preco_variavel\.eq\.true,nome\.ilike\.Pr(%C3%B3|ó)tese\*,nome\.ilike\.Protese\*\)/, resposta: { corpo: o.semVariaveis ? [] : [{ id: PROTESE, nome: "Prótese capilar", ativo: true }] } },
     { metodo: "GET", padrao: /\/rest\/v1\/produto_movimentos\?barbearia_id=eq\.[^&]+&tipo=eq\.venda&produto_id=in\./, resposta: (url) => ({ corpo: doIntervalo(url) }) },
     { metodo: "GET", padrao: /\/rest\/v1\/clientes\?barbearia_id=eq\.[^&]+&id=in\./, resposta: o.carteiraFalha ? { status: 500, corpo: { message: "falhou" } } : { corpo: [{ id: CLIENTE, nome: "Marcos Lima" }] } },
     // Lista de produtos e as vendas de hoje (a pomada e a peça), para o "hoje" do Vender produto

@@ -21,6 +21,7 @@ function montar(o = {}) {
     ...A.rotasDeConta(),
     { metodo: "GET", padrao: /rest[/]v1[/]pedidos[?]id=eq[.]/, resposta: () => ({ corpo: [estado.atual] }) },
     { metodo: "GET", padrao: /rest[/]v1[/]pedidos[?]barbearia_id=eq[.][^&]+&profissional_id=eq[.]/, resposta: () => ({ corpo: estado.outros }) },
+    { metodo: "GET", padrao: /rest[/]v1[/]servicos_precos[?]/, resposta: { corpo: [] } }, // serviço sem comissão própria (fase 52)
     { padrao: /rest[/]v1[/]profissionais[?]id=eq[.]/, resposta: (url) => ({ corpo: url.includes(UUIDS.rafael) && url.includes(UUIDS.barbearia) ? [{ id: UUIDS.rafael, nome: "Rafael", comissao_pct: "50.00" }] : [] }) },
     { metodo: "PATCH", padrao: /rest[/]v1[/]pedidos[?]id=eq[.]/, resposta: (u, op, corpo) => { estado.atual = { ...estado.atual, ...corpo }; return { corpo: [estado.atual] }; } },
     { padrao: /rest[/]v1[/]rpc[/]remarcar_pedido/, resposta: (u, op, c) => {

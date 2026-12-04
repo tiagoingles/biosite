@@ -199,7 +199,8 @@ function financeiroPreviaDados() {
     despesas: [{ id: "d1", descricao: "Aluguel do ponto", categoria: "aluguel", valor: 1800, ativo: true }, { id: "d2", descricao: "Luz e água", categoria: "contas", valor: 420, ativo: true }, { id: "d3", descricao: "Bio Site", categoria: "software", valor: 39.9, ativo: true }],
     insumos: [{ id: "i1", nome: "Pomada modeladora", unidade: "un", estoque_minimo: 5 }, { id: "i2", nome: "Lâmina descartável", unidade: "cx", estoque_minimo: 2 }],
     movimentos: [{ id: "m1", insumo_id: "i1", tipo: "entrada", quantidade: 12, valor_total: 216, data: somaDias(hoje, -20) }, { id: "m2", insumo_id: "i1", tipo: "saida", quantidade: 8, data: somaDias(hoje, -5) }, { id: "m3", insumo_id: "i2", tipo: "entrada", quantidade: 3, valor_total: 89.7, data: somaDias(hoje, -3) }],
-    precos,
+    // Luzes com comissão própria (fase 52): fora da lista do sorteio, para os números da prévia não mudarem
+    precos: precos.concat([{ id: "s5", nome: "Luzes", preco: 120, comissao_pct: 20 }]),
     // Vendas de produtos: duas peças de prótese (uma com lucro, uma vendida abaixo do custo), uma do mês passado e a pomada
     vendasProdutos: [
       { id: "v1", produto_id: "pr4", dia: somaDias(hoje, -1), criado_em: somaDias(hoje, -1) + "T15:00:00Z", quantidade: -1, preco_unit: 3200, custo_unit: 1450, forma_pagamento: "pix", cliente_id: "c2" },

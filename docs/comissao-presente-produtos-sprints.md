@@ -38,19 +38,31 @@ Testes em `tests/cartao-presente.test.js`.
 
 ## Sprint 2: Comissão por serviço (teto 3 pontos)
 
-- Coluna nova `servicos_precos.comissao_pct` (vazio = a % do barbeiro), editada no Financeiro, na lista de preços dos serviços.
-- Ao marcar Realizado, a % gravada no atendimento passa a ser a do serviço, quando houver; senão, a do barbeiro (hoje
-  `lib/pedidos-painel.js` grava `prof.comissao_pct`). O mesmo ao trocar o barbeiro ou o serviço.
-- Dom Manolo, 20% (lista a confirmar com o Tiago): Luzes, Platinagem, Botox (sem o corte de cabelo), Limpeza de pele simples,
-  Limpeza de pele completa com ozônio, Hidratação, Matizador. Em aberto: Botox + corte, prótese (Colocação, Manutenção),
-  Tintura e os serviços com pigmentação.
-- Os atendimentos já realizados não mudam sozinhos. Corrigir os de dezembro só com o OK do Tiago.
+Decisões do Tiago (04/12):
+- Cada serviço ganha o campo "Comissão (%)" na lista de preços do Financeiro. Vazio = vale a % de cada barbeiro.
+- Coluna nova `servicos_precos.comissao_pct` (migração aditiva `supabase/fase52-comissao-por-servico.sql`).
+- Ao marcar Realizado, o atendimento grava a % do serviço, quando houver; senão, a do barbeiro. O mesmo ao trocar o barbeiro de
+  um realizado e ao preencher o valor dos realizados que estavam sem preço (salvar o preço no Financeiro).
+- O atendimento de assinante do clube continua com a comissão fixa do plano (`comissao_valor` vale no lugar da %).
+- Nome com dois serviços juntos ("Corte + Luzes", do Trocar serviço ou da migração do Booksy) não está na lista: vale a % do
+  barbeiro.
+- Dom Manolo, 20% (autorizado): Luzes, Platinagem, Botox (sem o corte de cabelo), Limpeza de pele simples, Limpeza de pele
+  completa com ozônio, Hidratação, Matizador, Colocação de Prótese Capilar e Manutenção de Prótese Capilar. "Botox + corte"
+  fica em branco até a resposta do cliente; os outros serviços também ficam em branco.
+- Depois do deploy: recalcular a % gravada nos realizados da Dom Manolo desde 01/12 cujo serviço tem % própria (os outros já
+  estão certos: Manolo 50, Cleyton 45, João Vitor 40). Conferir com SELECT antes. Nomes combinados ficam como estão.
+
+**Feito em 04/12 (fase 52).** `pctDaComissao(servico, barbeiro)` em `lib/comissao.js`; `servicoDaLista` em
+`lib/pedidos-painel.js` (Realizado e trocar barbeiro); `salvarPreco` em `lib/financeiro.js` aceita `comissao` (sem o campo, a
+% que já estava fica). Testes em `tests/comissao-servico.test.js`.
 
 ## Sprint 3: Comissão de produtos (teto 4 pontos)
 
-- `barbearias.comissao_produtos`: uma % para todos os produtos (vazio = sem comissão). Na Dom Manolo, 10.
-- `produto_movimentos.profissional_id` e `comissao_pct` (a % do dia da venda). Ao registrar a venda (aba Produtos e Caixa):
-  campo "Quem vendeu", opcional.
-- Comissão do barbeiro = serviços + a % das vendas dele: no Financeiro (linha "produtos"), no cartão do caixa e no custo
-  "comissões" do resultado.
-- Em aberto: a Prótese Capilar (produto de preço variável) também tem os 10%?
+Decisões do Tiago (04/12):
+- `barbearias.comissao_produtos`: uma % para todos os produtos (vazio = sem comissão), editável no Financeiro. Na Dom Manolo,
+  10 (autorizado). Vale também para a Prótese Capilar (produto de preço variável).
+- `produto_movimentos.profissional_id` (pode ser nulo, `on delete set null`) e `comissao_pct` (a % do dia da venda).
+- Na venda (aba Produtos e Caixa, `P.venderProduto`): campo "Quem vendeu", opcional. Sem barbeiro, não há comissão.
+- Comissão do barbeiro = serviços + a % das vendas dele: no Financeiro (linha de produtos), no cartão de comissões do caixa e
+  no custo "comissões" do resultado do dia e do Financeiro.
+- As vendas antigas não têm quem vendeu e ficam sem comissão.

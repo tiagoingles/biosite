@@ -208,6 +208,7 @@ button.perigo{color:var(--erro)}
   <section class="largo" id="secPrecos" hidden>
     <h2>Preços dos serviços</h2>
     <p class="note">O valor do atendimento é gravado quando ele é marcado como realizado. Quem já tinha atendimento realizado sem preço recebe o valor ao salvar aqui.</p>
+    <p class="note"><b>Comissão (%)</b> do serviço: preencha só nos serviços que pagam uma comissão diferente (ex.: luzes com 20%). Vazio = vale a comissão de cada barbeiro. Vale para os atendimentos marcados como realizados daqui em diante.</p>
     <div id="listaPrecos"></div>
     <div id="semPreco" class="linha"></div>
     <form id="formPreco" class="linha" style="align-items:flex-end">
@@ -958,16 +959,27 @@ button.perigo{color:var(--erro)}
     j.precos.forEach(function (p) {
       var item = el("div", "linha");
       item.style.justifyContent = "space-between";
-      item.appendChild(el("b", null, p.nome));
+      item.style.alignItems = "flex-end";
+      var nome = el("b", null, p.nome); nome.style.flex = "1 1 140px"; nome.style.paddingBottom = "10px";
+      item.appendChild(nome);
       var inp = el("input"); inp.type = "number"; inp.min = "0"; inp.step = "0.01"; inp.value = p.preco;
-      inp.style.width = "130px"; inp.setAttribute("aria-label", "Preço de " + p.nome);
+      inp.style.width = "110px"; inp.setAttribute("aria-label", "Preço de " + p.nome);
+      // Comissão própria do serviço: vazio = vale a % de cada barbeiro
+      var inpC = el("input"); inpC.type = "number"; inpC.min = "0"; inpC.max = "100"; inpC.step = "0.01";
+      inpC.value = p.comissao == null ? "" : p.comissao; inpC.placeholder = "do barbeiro";
+      inpC.style.width = "110px"; inpC.setAttribute("aria-label", "Comissão (%) de " + p.nome);
+      var lPreco = el("label", null, "Preço (R$)"); lPreco.appendChild(inp);
+      var lCom = el("label", null, "Comissão (%)"); lCom.appendChild(inpC);
       var btn = el("button", null, "Salvar");
       btn.onclick = function () {
-        enviar("salvar-preco", { nome: p.nome, preco: inp.value })
-          .then(function () { msg("msgPrecos", "Preço de " + p.nome + " salvo.", "ok"); carregar(); })
+        enviar("salvar-preco", { nome: p.nome, preco: inp.value, comissao: inpC.value })
+          .then(function () {
+            msg("msgPrecos", p.nome + " salvo: comissão " + (inpC.value.trim() === "" ? "de cada barbeiro." : inpC.value.trim().replace(".", ",") + "%."), "ok");
+            carregar();
+          })
           .catch(function (err) { msg("msgPrecos", err.message, "erro"); });
       };
-      item.appendChild(inp); item.appendChild(btn);
+      item.appendChild(lPreco); item.appendChild(lCom); item.appendChild(btn);
       box.appendChild(item);
     });
     // Serviços já atendidos sem preço: um toque preenche o nome no formulário

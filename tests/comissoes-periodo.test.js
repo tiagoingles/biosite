@@ -106,6 +106,8 @@ test("comissões no Financeiro: só o dono; as datas são conferidas; o período
     { padrao: /\/rest\/v1\/caixa_movimentos\?barbearia_id=eq\./, resposta: lista([{ id: "m1", valor: "10", categoria: "vale", profissional_id: UUIDS.bruno, dia: hoje }]) },
     { padrao: /\/rest\/v1\/profissionais\?barbearia_id=eq\./, resposta: lista([{ id: UUIDS.bruno, nome: "Bruno", comissao_pct: "40", ativo: true }]) },
     { padrao: /\/rest\/v1\/comissao_pagamentos\?barbearia_id=eq\./, resposta: lista([{ id: "f1", valor: "5", profissional_id: UUIDS.bruno, dia: hoje, forma: "pix", motivo: "" }]) },
+    // Vendas de produto com quem vendeu (fase 53): nenhuma no período
+    { padrao: /\/rest\/v1\/produto_movimentos\?barbearia_id=eq\./, resposta: lista([]) },
   ]);
   const ver = (de, ate, token = "token-dono") => A.chamar(equipe, { query: { area: "financeiro", comissoes: "1", de, ate }, token });
   const semana = A.daquiA(-6);

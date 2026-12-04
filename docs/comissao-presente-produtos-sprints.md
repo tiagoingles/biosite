@@ -66,3 +66,14 @@ Decisões do Tiago (04/12):
 - Comissão do barbeiro = serviços + a % das vendas dele: no Financeiro (linha de produtos), no cartão de comissões do caixa e
   no custo "comissões" do resultado do dia e do Financeiro.
 - As vendas antigas não têm quem vendeu e ficam sem comissão.
+
+**Feito em 04/12 (fase 53).** `produto_movimentos.profissional_id` já existia desde a fase 19; a migração
+`supabase/fase53-comissao-produtos.sql` acrescenta `barbearias.comissao_produtos` e `produto_movimentos.comissao_pct` e refaz
+`produto_movimentar` igual à da fase 47 (conferido pelo md5 do banco), gravando também a % recebida. `comissaoDaVenda` em
+`lib/comissao.js`; `comissoesDoPeriodo` soma as vendas (`produtos` = a parte dos produtos); `resumoDoPeriodo` põe a comissão
+dos produtos no custo "comissões" (`comissoesProdutos`). O dono que não escolhe "Quem vendeu" deixa a venda sem barbeiro
+(antes ela ia para o barbeiro ligado à conta do dono). Testes em `tests/comissao-produtos.test.js`.
+
+Dados da Dom Manolo depois do deploy do Sprint 2: 20% nos 9 serviços autorizados; 4 atendimentos de prótese do Manolo (01 e
+02/12) passaram de 50% para 20% (comissão de R$ 1.376,00 para R$ 550,40). Ficou como estava: "Corte de cabelo degradê +
+Colocação de Prótese Capilar" (02/12, R$ 50, 50%), nome combinado.

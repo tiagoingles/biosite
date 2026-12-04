@@ -147,6 +147,8 @@
       }
       var sel = h("select", { "aria-label": "Produto" }, ativos.map(function (p) { return h("option", { value: p.id, texto: p.nome + (p.variavel ? " · preço variável" :" · " + P.brl(p.preco) + (p.estoque <= 0 ? " · sem estoque" : " · " + p.estoque + " em estoque")) }); }));
       var qtd = h("input", { type: "number", min: "1", max: "100", step: "1", value: "1", inputmode: "numeric" });
+      // Quem vendeu (comissão dos produtos): só o dono escolhe. Vazio = sem comissão. O barbeiro vende em nome dele.
+      var vendedor = h("select", { "aria-label": "Quem vendeu" }, [h("option", { value: "", texto: "Ninguém (sem comissão)" })].concat((ctx.equipe || []).map(function (e) { return h("option", { value: e.id, texto: e.nome }); })));
       var forma = h("select", { "aria-label": "Forma de pagamento" }, [h("option", { value: "", texto: "Escolha" })].concat(P.FORMAS.map(function (f) { return h("option", { value: f[0], texto: f[1] }); })));
       // Data da venda (fase 47, pedido do Tiago, 03/12): só o dono. Começa em hoje; para registrar uma venda que foi de outro dia (por
       // exemplo, uma prótese que ficou marcada como serviço) escolhe a data, até 60 dias atrás (a mesma regra do servidor). O dinheiro
@@ -248,6 +250,7 @@
           caixaValores,
           caixaQtd,
           ctx.dono ? h("label", { class: "campo" }, ["Cliente (opcional)", cliente]) : null,
+          ctx.dono && ctx.equipe && ctx.equipe.length ? h("label", { class: "campo" }, ["Quem vendeu (opcional)", vendedor]) : null,
           ctx.dono ? sugestoes : null,
           ctx.dono ? novoBox : null,
           h("label", { class: "campo" }, ["Forma de pagamento", forma]),
@@ -264,6 +267,7 @@
         var corpo = { acao: "vender", id: sel.value, quantidade: p && p.variavel ? 1 : Number(qtd.value) || 1, forma_pagamento: forma.value };
         if (p && p.variavel) { corpo.custo = pegou.value.trim(); corpo.preco = vendeu.value.trim(); }
         if (cliEscolhido) corpo.clienteId = cliEscolhido.id;
+        if (ctx.dono && vendedor.value) corpo.profissionalId = vendedor.value;
         if (ctx.dono && dataVenda.value && dataVenda.value !== P.hoje()) corpo.dia = dataVenda.value;
         var paraQuem = ctx.dono ? (cliNovo ? cliente.value.trim() : cliEscolhido ? cliEscolhido.nome : "") : "";
         var vender = function () {

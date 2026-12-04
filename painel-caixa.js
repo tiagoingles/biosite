@@ -434,7 +434,7 @@
     var selo = t.falta > 0 ? h("span", { class: "selo selo-info", texto: "Falta " + P.brl(t.falta) })
       : t.comissao > 0 && t.falta === 0 ? h("span", { class: "selo selo-ok", texto: "Tudo pago" }) : null;
     var linhas = k.profissionais.filter(function (p) { return p.atendimentos || p.pago; }).map(function (p) {
-      var detalhe = [plural(p.atendimentos, "atendimento", "atendimentos"), p.presente ? "cartão presente " + P.brl(p.presente) : "", "comissão " + P.brl(p.comissao), p.pago ? "já pago " + P.brl(p.pago) : ""].filter(Boolean).join(" · ");
+      var detalhe = [plural(p.atendimentos, "atendimento", "atendimentos"), p.presente ? "cartão presente " + P.brl(p.presente) : "", "comissão " + P.brl(p.comissao) + (p.produtos ? " (produtos " + P.brl(p.produtos) + ")" : ""), p.pago ? "já pago " + P.brl(p.pago) : ""].filter(Boolean).join(" · ");
       if (!p.comissao && p.comissaoPct == null && p.atendimentos) detalhe += " · sem % de comissão (defina no Financeiro)";
       var direita;
       if (aberto && p.falta > 0 && naEquipe[p.id]) {

@@ -117,7 +117,7 @@ button.perigo{color:var(--erro)}
 
   <section class="largo" id="secComissoes" hidden>
     <h2>Comissão dos barbeiros</h2>
-    <p class="note">Quanto cada barbeiro tem a receber pelos atendimentos realizados no período, menos o que já foi pago a ele: pela gaveta (retirada "Pagar barbeiro" no caixa) ou por Pix e dinheiro de fora, registrados aqui em "Pagar". Mudar a porcentagem vale para os próximos atendimentos; os já realizados mantêm a comissão do dia. No atendimento de assinante do clube, vale a comissão fixa do plano.</p>
+    <p class="note">Quanto cada barbeiro tem a receber pelos atendimentos realizados e pelos produtos que vendeu no período, menos o que já foi pago a ele: pela gaveta (retirada "Pagar barbeiro" no caixa) ou por Pix e dinheiro de fora, registrados aqui em "Pagar". Mudar a porcentagem vale para os próximos atendimentos; os já realizados mantêm a comissão do dia. No atendimento de assinante do clube, vale a comissão fixa do plano.</p>
     <div class="linha" id="periodosComissao"></div>
     <div class="linha" style="align-items:flex-end">
       <label>De<input type="date" id="comDe"></label>
@@ -187,6 +187,12 @@ button.perigo{color:var(--erro)}
       <div id="totaisVariaveis"></div>
       <div id="listaVariaveis"></div>
     </div>
+    <h3 style="margin:14px 0 0;font-size:14px">Comissão de quem vende</h3>
+    <div class="linha" style="align-items:flex-end">
+      <label style="flex:1 1 200px">Comissão dos produtos (%)<input id="comissaoProdutos" type="number" min="0" max="100" step="0.01" placeholder="sem comissão"></label>
+      <button type="button" id="salvarComissaoProdutos">Salvar comissão</button>
+    </div>
+    <p class="note">Vale para todos os produtos, inclusive a prótese, nas vendas em que você escolhe <b>Quem vendeu</b>. Vazio = sem comissão. A % fica gravada em cada venda: mudar aqui não muda as vendas que já foram feitas.</p>
     <form id="formProduto" style="display:grid;gap:10px">
       <h3 style="margin:0;font-size:14px">Novo produto</h3>
       <label>Nome<input id="prodNome" required maxlength="80" placeholder="Ex.: Pomada modeladora 120 g"></label>
@@ -262,6 +268,7 @@ button.perigo{color:var(--erro)}
       desenharDespesas(j.despesas);
       desenharInsumos(j.insumos);
       desenharPrecos(j);
+      $("comissaoProdutos").value = j.comissaoProdutos == null ? "" : j.comissaoProdutos;
       desenharVariaveis(j);
       carregarProdutos();
       carregarCaixa();
@@ -465,7 +472,7 @@ button.perigo{color:var(--erro)}
       topo.appendChild(el("span", "pill" + (p.falta > 0 ? " aviso" : ""), textoFalta(p.falta, p.comissao)));
       item.appendChild(topo);
       item.appendChild(el("span", "note", p.atendimentos + (p.atendimentos === 1 ? " atendimento" : " atendimentos") + " · serviços " + brl(p.faturamento) + (p.presente ? " · cartão presente " + brl(p.presente) : "")
-        + " · comissão " + brl(p.comissao) + " · já pago " + brl(p.pago)));
+        + " · comissão " + brl(p.comissao) + (p.produtos ? " (produtos " + brl(p.produtos) + ")" : "") + " · já pago " + brl(p.pago)));
       // Pagar daqui (pedido do Tiago, 03/12): já vem com o que falta no período escolhido
       if (p.ativo || p.falta > 0) {
         var pagar = el("button", p.falta > 0 ? "main" : null, p.falta > 0 ? "Pagar " + brl(p.falta) : "Registrar pagamento");
@@ -952,6 +959,14 @@ button.perigo{color:var(--erro)}
       .then(function () { msg("msgInsumos", "Insumo adicionado.", "ok"); e.target.reset(); $("insUnidade").value = "un"; $("insMinimo").value = "0"; carregar(); })
       .catch(function (err) { msg("msgInsumos", err.message, "erro"); });
   });
+
+  // Comissão de quem vende produto: uma % para todos os produtos
+  $("salvarComissaoProdutos").onclick = function () {
+    var v = $("comissaoProdutos").value.trim();
+    enviar("comissao-produtos", { pct: v })
+      .then(function () { msg("msgProdutos", v === "" ? "Produtos sem comissão." : "Comissão dos produtos salva: " + v.replace(".", ",") + "% de cada venda com Quem vendeu.", "ok"); })
+      .catch(function (err) { msg("msgProdutos", err.message, "erro"); });
+  };
 
   function desenharPrecos(j) {
     var box = $("listaPrecos"); box.textContent = "";

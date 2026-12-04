@@ -265,7 +265,7 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         const equipePct = equipe.map((p) => ({ ...p, comissao_pct: pctDe(p.id) }));
         const comissoes = diaVisto === hoje
           ? comissoesDoPeriodo(hoje, hoje, { pedidos: doDia.map((p) => (p.comissao_pct == null && p.comissao_valor == null ? { ...p, comissao_pct: pctDe(p.profissional_id) } : p)), retiradas: caixaMovPrev.filter((m) => m.tipo === "retirada").map((m) => ({ ...m, dia: hoje })), profissionais: equipePct, pagamentosFora: D.pagamentosForaPrev || [] })
-          : comissoesDoPeriodo(diaVisto, diaVisto, { pedidos: fin.pedidos, retiradas: fin.retiradasCaixa, profissionais: equipePct });
+          : comissoesDoPeriodo(diaVisto, diaVisto, { pedidos: fin.pedidos, retiradas: fin.retiradasCaixa, profissionais: equipePct, vendas: fin.vendasProdutos });
         const comuns = { hoje, trocoSugerido: 100, profissionais: equipe, historico, abertoAntes: null, resultado, diaADia: diaADiaDe(mesVisto, iv, doMes), taxas: fin.taxas, comissoes };
         const antigo = q.dia && q.dia !== hoje ? passados.find((x) => x.dia === q.dia) : null;
         if (q.dia && q.dia !== hoje) {
@@ -289,9 +289,9 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           if (q.de > q.ate) return json(res, 400, { message: "A primeira data vem depois da segunda. Troque as datas." });
           const fin = D.financeiroPreviaDados();
           const retiradas = fin.retiradasCaixa.concat(caixaMovPrev.filter((m) => m.tipo === "retirada").map((m) => ({ ...m, dia: hoje })));
-          return json(res, 200, comissoesDoPeriodo(q.de, q.ate > hoje ? hoje : q.ate, { pedidos: fin.pedidos, retiradas, profissionais: fin.profissionais, pagamentosFora: D.pagamentosForaPrev || [] }));
+          return json(res, 200, comissoesDoPeriodo(q.de, q.ate > hoje ? hoje : q.ate, { pedidos: fin.pedidos, retiradas, profissionais: fin.profissionais, pagamentosFora: D.pagamentosForaPrev || [], vendas: fin.vendasProdutos }));
         }
-        if (metodo === "GET") return json(res, 200, { ...financeiroPrevia(), plataforma: false });
+        if (metodo === "GET") return json(res, 200, { ...financeiroPrevia(), comissaoProdutos: 10, plataforma: false });
         // Pagamento ao barbeiro fora da gaveta (fase 50): em memória na prévia
         if (b.acao === "pagar-barbeiro") {
           (D.pagamentosForaPrev = D.pagamentosForaPrev || []).push({ id: "pg" + Date.now(), valor: Number(String(b.valor).replace(/\./g, "").replace(",", ".")) || 0, profissional_id: b.profissionalId, dia: b.dia || hoje, forma: b.forma === "dinheiro" ? "dinheiro" : "pix", motivo: b.motivo || "" });

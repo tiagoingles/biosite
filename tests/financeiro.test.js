@@ -63,7 +63,7 @@ test("mensalidades do clube entram no faturamento e no lucro, no dia do registro
   assert.equal(f.temClube, true);
 
   // Comissão por barbeiro no mês: a fixa do clube entra para quem atendeu
-  assert.deepEqual(f.comissoes.find((c) => c.id === "b1"), { id: "b1", nome: "Bruno", comissaoPct: 40, atendimentos: 2, faturamento: 40, comissao: 31, vales: 0, saldo: 31 });
+  assert.deepEqual(f.comissoes.find((c) => c.id === "b1"), { id: "b1", nome: "Bruno", comissaoPct: 40, atendimentos: 2, faturamento: 40, comissao: 31, produtos: 0, vales: 0, saldo: 31 });
   assert.deepEqual(f.servicosSemPreco, []);
 });
 

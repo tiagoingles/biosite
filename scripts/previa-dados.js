@@ -206,7 +206,7 @@ function financeiroPreviaDados() {
       { id: "v1", produto_id: "pr4", dia: somaDias(hoje, -1), criado_em: somaDias(hoje, -1) + "T15:00:00Z", quantidade: -1, preco_unit: 3200, custo_unit: 1450, forma_pagamento: "pix", cliente_id: "c2" },
       { id: "v2", produto_id: "pr4", dia: somaDias(hoje, -3), criado_em: somaDias(hoje, -3) + "T14:00:00Z", quantidade: -1, preco_unit: 2800, custo_unit: 3000, forma_pagamento: "credito" },
       { id: "v3", produto_id: "pr4", dia: somaDias(hoje, -40), criado_em: somaDias(hoje, -40) + "T13:00:00Z", quantidade: -1, preco_unit: 3500, custo_unit: 1800, forma_pagamento: "dinheiro" },
-      { id: "v4", produto_id: "pr1", dia: somaDias(hoje, -2), criado_em: somaDias(hoje, -2) + "T12:00:00Z", quantidade: -2, preco_unit: 35, custo_unit: 18, forma_pagamento: "dinheiro" },
+      { id: "v4", produto_id: "pr1", dia: somaDias(hoje, -2), criado_em: somaDias(hoje, -2) + "T12:00:00Z", quantidade: -2, preco_unit: 35, custo_unit: 18, forma_pagamento: "dinheiro", profissional_id: "b1", comissao_pct: 10 },
       ...vendasVariaveisPrev,
     ],
     produtosVariaveis: produtosPrev.filter((p) => p.variavel).map((p) => ({ id: p.id, nome: p.nome })),

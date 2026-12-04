@@ -215,6 +215,7 @@ button.perigo{color:var(--erro)}
     <h2>Preços dos serviços</h2>
     <p class="note">O valor do atendimento é gravado quando ele é marcado como realizado. Quem já tinha atendimento realizado sem preço recebe o valor ao salvar aqui.</p>
     <p class="note"><b>Comissão (%)</b> do serviço: preencha só nos serviços que pagam uma comissão diferente (ex.: luzes com 20%). Vazio = vale a comissão de cada barbeiro. Vale para os atendimentos marcados como realizados daqui em diante.</p>
+    <p class="note"><b>Combo de</b>: marque os serviços que formam o combo (ex.: Botox + corte = Botox e Corte social). O valor do combo se divide na proporção do preço de cada serviço vendido separado, e cada parte paga a sua comissão. Um atendimento "A + B" cujas partes estão na lista já conta como combo.</p>
     <div id="listaPrecos"></div>
     <div id="semPreco" class="linha"></div>
     <form id="formPreco" class="linha" style="align-items:flex-end">
@@ -985,16 +986,39 @@ button.perigo{color:var(--erro)}
       inpC.style.width = "110px"; inpC.setAttribute("aria-label", "Comissão (%) de " + p.nome);
       var lPreco = el("label", null, "Preço (R$)"); lPreco.appendChild(inp);
       var lCom = el("label", null, "Comissão (%)"); lCom.appendChild(inpC);
+      // Combo de: as partes do combo, marcadas na lista. A comissão se divide na proporção do preço de cada parte.
+      var partes = (p.combo || []).slice();
+      function ehCombo() { return partes.length >= 2; }
+      var det = el("details"); det.style.flex = "1 1 100%";
+      var resumoCombo = el("summary");
+      det.appendChild(resumoCombo);
+      function atualizarCombo() {
+        resumoCombo.textContent = partes.length ? "Combo de: " + partes.join(" + ") + (ehCombo() ? " (comissão proporcional)" : " (marque mais um)") : "Combo de… (opcional)";
+        inpC.disabled = ehCombo(); inpC.placeholder = ehCombo() ? "proporcional" : "do barbeiro";
+      }
+      det.addEventListener("toggle", function () {
+        if (!det.open || det.dataset.pronto) return;
+        det.dataset.pronto = "1";
+        j.precos.forEach(function (o) {
+          if (o.nome === p.nome) return;
+          var cb = el("input"); cb.type = "checkbox"; cb.checked = partes.indexOf(o.nome) >= 0;
+          cb.onchange = function () { if (cb.checked) partes.push(o.nome); else partes.splice(partes.indexOf(o.nome), 1); atualizarCombo(); };
+          var lb = el("label", "check"); lb.appendChild(cb); lb.appendChild(document.createTextNode(" " + o.nome + " · " + brl(o.preco)));
+          det.appendChild(lb);
+        });
+      });
+      atualizarCombo();
       var btn = el("button", null, "Salvar");
       btn.onclick = function () {
-        enviar("salvar-preco", { nome: p.nome, preco: inp.value, comissao: inpC.value })
+        if (partes.length === 1) { msg("msgPrecos", "Para o combo, marque pelo menos 2 serviços (ou desmarque todos).", "erro"); return; }
+        enviar("salvar-preco", { nome: p.nome, preco: inp.value, comissao: ehCombo() ? "" : inpC.value, combo: partes })
           .then(function () {
-            msg("msgPrecos", p.nome + " salvo: comissão " + (inpC.value.trim() === "" ? "de cada barbeiro." : inpC.value.trim().replace(".", ",") + "%."), "ok");
+            msg("msgPrecos", p.nome + " salvo: " + (ehCombo() ? "combo de " + partes.join(" + ") + ", comissão proporcional." : "comissão " + (inpC.value.trim() === "" ? "de cada barbeiro." : inpC.value.trim().replace(".", ",") + "%.")), "ok");
             carregar();
           })
           .catch(function (err) { msg("msgPrecos", err.message, "erro"); });
       };
-      item.appendChild(lPreco); item.appendChild(lCom); item.appendChild(btn);
+      item.appendChild(lPreco); item.appendChild(lCom); item.appendChild(btn); item.appendChild(det);
       box.appendChild(item);
     });
     // Serviços já atendidos sem preço: um toque preenche o nome no formulário

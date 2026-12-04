@@ -77,3 +77,13 @@ dos produtos no custo "comissões" (`comissoesProdutos`). O dono que não escolh
 Dados da Dom Manolo depois do deploy do Sprint 2: 20% nos 9 serviços autorizados; 4 atendimentos de prótese do Manolo (01 e
 02/12) passaram de 50% para 20% (comissão de R$ 1.376,00 para R$ 550,40). Ficou como estava: "Corte de cabelo degradê +
 Colocação de Prótese Capilar" (02/12, R$ 50, 50%), nome combinado.
+
+## Extra do Sprint 2: comissão do combo (fase 54, pedido do Tiago em 04/12)
+
+- O valor do atendimento combo se divide entre as partes na proporção do preço de cada serviço vendido separado; cada parte
+  paga a sua % (a do serviço, quando houver; senão, a do barbeiro). No combo, a % própria da linha não vale.
+- "Combo de" em cada serviço da lista de preços do Financeiro (coluna `servicos_precos.combo`, 2 a 4 nomes da lista). Um nome
+  "A + B" fora da lista, com as partes na lista com o nome exato, conta como combo sozinho (preço = soma das partes).
+- A % gravada é a média ponderada (`pctDaComissao` com `regraDoServico` de `lib/precos.js`), com 6 casas: `pedidos.comissao_pct`
+  passou de numeric(5,2) para numeric(9,6) (só amplia; com 2 casas o arredondamento passaria de 1 centavo acima de R$ 200).
+- Dom Manolo: "Botox + corte" = Botox (sem o corte de cabelo) + Corte social. Testes em `tests/comissao-combo.test.js`.

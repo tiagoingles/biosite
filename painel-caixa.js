@@ -49,6 +49,13 @@
   function valorBr(n) { return Number(n || 0).toFixed(2).replace(".", ","); }
   function hora(iso) { return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }); }
   function textoDiferenca(dif) { return dif === 0 ? "bateu certinho" : dif > 0 ? "sobrou " + P.brl(dif) : "faltou " + P.brl(-dif); }
+  // Reabrir o caixa (pedido do Tiago, 04/12): o servidor guarda a contagem desfeita em resumo.anterior (caixa reaberto ou
+  // reaberto e fechado de novo); a tela mostra, para ninguém perder de vista o que tinha sido contado
+  function contagemAnterior(c) { return (c && c.resumo && c.resumo.anterior) || null; }
+  function textoContagemAnterior(a) {
+    return "Na contagem anterior foram contados " + P.brl(a.contado) + (a.esperado != null ? " (o sistema esperava " + P.brl(a.esperado) + ")" : "") +
+      (a.fica_troco != null ? " e ficaram " + P.brl(a.fica_troco) + " de troco" : "") + ".";
+  }
   function seloDiferenca(dif) {
     return h("span", { class: "selo " + (dif === 0 ? "selo-ok" : dif > 0 ? "selo-info" : "selo-alerta"), texto: dif === 0 ? "Bateu" : dif > 0 ? "Sobrou " + P.brl(dif) : "Faltou " + P.brl(-dif) });
   }
@@ -121,7 +128,9 @@
     var lista = [];
     if (!ehHoje) lista.push(faixa("info", "Você está vendo o caixa de " + P.diaCurto(j.dia) + ".", "Voltar para hoje", function () { dia = null; mes = null; carregar(); }));
     if (j.abertoAntes && j.abertoAntes !== j.dia) {
-      lista.push(faixa("alerta", "O caixa de " + P.diaCurto(j.abertoAntes) + " ficou aberto. Conte a gaveta e feche.", "Ver e fechar", function () { dia = j.abertoAntes; mes = null; carregar(); }));
+      var texto = j.abertoAntesReaberto ? "O caixa de " + P.diaCurto(j.abertoAntes) + " foi reaberto. Ajuste o que precisar e feche de novo."
+        : "O caixa de " + P.diaCurto(j.abertoAntes) + " ficou aberto. Conte a gaveta e feche.";
+      lista.push(faixa("alerta", texto, "Ver e fechar", function () { dia = j.abertoAntes; mes = null; carregar(); }));
     }
     if (c && !c.fechado_em && j.semRealizado && j.semRealizado.length) lista.push(cartaoSemRealizado(j));
     P.trocar(el.avisos, lista);
@@ -336,8 +345,10 @@
     var ret = h("button", { type: "button", class: "botao g", onclick: function () { retirada(); } }, [P.icone("baixar"), "Retirada"]);
     var ref = h("button", { type: "button", class: "botao g", onclick: reforco }, [P.icone("mais_um"), "Reforço"]);
     var fec = h("button", { type: "button", class: "botao principal g cheio", onclick: fechar }, [P.icone("check"), "Fechar o caixa"]);
+    var antes = contagemAnterior(c);
     P.trocar(el.principal, [
-      h("div", { class: "cartao-topo" }, [h("h2", { texto: "Caixa aberto" }), h("span", { class: "selo selo-ok", texto: "Desde " + hora(c.aberto_em) })]),
+      h("div", { class: "cartao-topo" }, [h("h2", { texto: "Caixa aberto" }), h("span", { class: "selo selo-ok", texto: antes ? "Reaberto" : "Desde " + hora(c.aberto_em) })]),
+      antes ? h("p", { class: "nota p", texto: "Caixa reaberto: ajuste o que precisar e feche de novo com uma nova contagem. " + textoContagemAnterior(antes) }) : null,
       h("div", { class: "cx-gaveta" }, [
         h("span", { class: "nota p", texto: "Deve ter na gaveta agora" }),
         h("b", { class: "cx-grande", texto: P.brl(j.esperado) }),
@@ -361,15 +372,24 @@
         fica != null ? linha("Recolhido (guardado ou levado)", r2(contado - fica)) : null,
       ]),
       c.observacao ? h("p", { class: "nota p", texto: "Observação: " + c.observacao }) : null,
+      contagemAnterior(c) ? h("p", { class: "nota p", texto: "Este caixa foi reaberto e fechado de novo. " + textoContagemAnterior(contagemAnterior(c)) }) : null,
     ];
-    // Reabrir vale também para um dia que já passou (pedido do Tiago, 03/12): é o caminho para registrar uma venda esquecida ou
-    // corrigir aquele dia. O fechamento é desfeito e o caixa do dia volta a ficar aberto até fechar de novo.
-    var re = h("button", { type: "button", class: "botao" }, "Reabrir o caixa");
-    re.onclick = function () {
-      P.confirmar(ehHoje ? "Reabrir o caixa?" : "Reabrir o caixa de " + P.dataBr(j.dia) + "?", "O fechamento é desfeito: dá para registrar vendas e retiradas" + (ehHoje ? "" : " desse dia") + " de novo e fechar outra vez.", "Reabrir")
-        .then(function (ok) { if (ok) enviar({ acao: "reabrir" }, "Caixa reaberto."); });
-    };
-    filhos.push(h("div", { class: "linha" }, re));
+    // Reabrir o caixa (pedidos do Tiago, 03/12 e 04/12): o de hoje ou o de um dia que já passou, aberto pelo "Dia a dia", pelos
+    // últimos fechamentos ou pelo aviso. É o caminho para ajustar atendimentos, vendas e retiradas daquele dia. O fechamento é
+    // desfeito e o caixa volta a ficar aberto até fechar de novo. Só o dono tem a aba Caixa (o servidor também recusa o barbeiro),
+    // e só até 60 dias atrás (o mesmo limite da venda com data antiga): mais antigo, a tela explica em vez do botão.
+    if (j.podeReabrir === false) {
+      filhos.push(h("p", { class: "nota p", texto: "Este caixa é de mais de " + (j.diasParaReabrir || 60) + " dias atrás: não dá mais para reabrir." }));
+    } else {
+      var re = h("button", { type: "button", class: "botao" }, "Reabrir o caixa");
+      re.onclick = function () {
+        P.confirmar(ehHoje ? "Reabrir o caixa?" : "Reabrir o caixa de " + P.dataBr(j.dia) + "?",
+          "O fechamento é desfeito e o caixa volta a ficar aberto. Dá para ajustar os atendimentos, as vendas e as retiradas" + (ehHoje ? "" : " desse dia") +
+          ". Depois, feche de novo com uma nova contagem.", "Reabrir")
+          .then(function (ok) { if (ok) enviar({ acao: "reabrir" }, "Caixa reaberto. Ajuste o que precisar e feche de novo."); });
+      };
+      filhos.push(h("div", { class: "linha" }, re));
+    }
     P.trocar(el.principal, filhos);
   }
 
@@ -647,7 +667,10 @@
   function fechar() {
     var esperado = dados.esperado;
     var contado = campoValor("Dinheiro contado na gaveta: só notas e moedas (R$)", "");
-    var fica = campoValor("Fica na gaveta de troco para o próximo dia (R$)", valorBr(dados.troco));
+    // Caixa reaberto: sugere o troco que tinha ficado no fechamento desfeito (o dia seguinte pode já ter aberto com ele)
+    var antes = contagemAnterior(dados.caixa);
+    var ficaPadrao = antes && antes.fica_troco != null ? Number(antes.fica_troco) : dados.troco;
+    var fica = campoValor("Fica na gaveta de troco para o próximo dia (R$)", valorBr(ficaPadrao));
     var obs = campoTexto("Observação (opcional)", "Ex.: faltou o troco de um cliente", 300);
     var resultado = h("p", { class: "cx-resultado" });
     var dica = h("p", { class: "nota p" });
@@ -676,7 +699,7 @@
     contado.input.addEventListener("input", function () {
       var c = numero(contado.input.value);
       // Sem mexer no troco: fica o mesmo da abertura, ou tudo o que foi contado, se for menos
-      if (!ficaMexido && c !== null && !isNaN(c)) fica.input.value = valorBr(Math.min(dados.troco, c));
+      if (!ficaMexido && c !== null && !isNaN(c)) fica.input.value = valorBr(Math.min(ficaPadrao, c));
       atualizar();
     });
     fica.input.addEventListener("input", function () { ficaMexido = true; atualizar(); });
@@ -689,6 +712,7 @@
         h("div", { class: "cx-linhas" }, [linha("Deve ter na gaveta", esperado)]),
         fora.length ? h("p", { class: "nota p", texto: "Fora da gaveta, não conte: " + fora.join(" · ") + "." }) : null,
         pendentes,
+        antes ? h("p", { class: "nota p", texto: textoContagemAnterior(antes) }) : null,
         contado.label,
         resultado,
         dica,

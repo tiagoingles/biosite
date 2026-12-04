@@ -227,7 +227,10 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
             caixaMovPrev.push({ id: "cm" + Date.now(), tipo: b.tipo, valor: num(b.valor), motivo: b.motivo || "", categoria: b.tipo === "retirada" ? b.categoria : null, profissional_id: b.categoria === "vale" ? b.profissionalId : null, criado_em: new Date().toISOString() });
           }
           if (b.acao === "apagar-movimento") { const i = caixaMovPrev.findIndex((m) => m.id === b.id); if (i > -1) caixaMovPrev.splice(i, 1); }
-          if (b.acao === "reabrir") D.caixaPrev = { ...D.caixaPrev, fechado_em: null, contado: null, esperado: null, fica_troco: null, resumo: null };
+          if (b.acao === "reabrir") {
+            const c = D.caixaPrev;
+            D.caixaPrev = { ...c, fechado_em: null, contado: null, esperado: null, fica_troco: null, resumo: { anterior: { fechado_em: c.fechado_em, contado: c.contado, esperado: c.esperado, fica_troco: c.fica_troco, reaberto_em: new Date().toISOString() } } };
+          }
           if (b.acao === "taxas") {
             const pct = (v) => { const t = String(v == null ? "" : v).replace("%", "").trim(); return t ? Number(t.replace(",", ".")) : null; };
             D.taxasPrev = { debito: pct(b.debito), credito: pct(b.credito), parcelado: pct(b.parcelado) };

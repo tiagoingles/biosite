@@ -139,7 +139,7 @@ test("tela do caixa: vendas do dia com Registrar venda, Ajustar e Desfazer venda
   for (const t of [
     "Vendas de produtos", "Registrar venda", "P.venderProduto(contextoDaAgenda(), { dia: j.dia })", "el.vendas.hidden = !c || !!c.fechado_em",
     "Ajustar venda", "Desfazer venda", "acao: \"ajustar-venda\"", "acao: \"desfazer-venda\"", "Valor de cada unidade (R$)", "Pegou por, o custo (R$)",
-    "P.perguntarForma(\"Como o cliente pagou?\", detalhe, { valor: p.valor })", "if (r.valor !== undefined) corpo.valor = r.valor;", "O cliente pagou outro valor ou marcou a forma errada? Toque em Ajustar.",
+    "P.perguntarForma(\"Como o cliente pagou?\", detalhe, { valor: p.valor, gorjeta: p.gorjeta })", "if (r.valor !== undefined) corpo.valor = r.valor;", "O cliente pagou outro valor ou marcou a forma errada? Toque em Ajustar.",
   ]) assert.ok(js.includes(t), t);
   const ag = ler("painel-agenda.js");
   assert.ok(ag.includes("opcoes.dia && opcoes.dia >= maisAntiga && opcoes.dia <= P.hoje() ? opcoes.dia : P.hoje()") && ag.includes("value: diaInicial"), "a venda já começa no dia do caixa aberto");

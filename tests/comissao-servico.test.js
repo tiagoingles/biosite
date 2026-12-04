@@ -161,8 +161,8 @@ test("tela e banco: campo Comissão (%) na lista de preços e migração aditiva
   const html = ler("financeiro.html");
   assert.ok(html.includes('el("label", null, "Comissão (%)")'), "campo com nome visível em cada serviço");
   assert.ok(html.includes('inpC.placeholder = "do barbeiro"'), "vazio = vale a do barbeiro");
-  assert.ok(html.includes('enviar("salvar-preco", { nome: p.nome, preco: inp.value, comissao: ehCombo() ? "" : inpC.value, combo: partes })'));
-  assert.ok(ler("lib/financeiro.js").includes("select=id,nome,preco,comissao_pct,combo,simulado"), "o Financeiro lê a coluna nova");
+  assert.ok(html.includes('enviar("salvar-preco", { nome: p.nome, preco: inp.value, comissao: ehCombo() ? "" : inpC.value, base: ehCombo() ? "" : inpB.value, combo: partes })'));
+  assert.ok(ler("lib/financeiro.js").includes("select=id,nome,preco,comissao_pct,combo,comissao_base,simulado"), "o Financeiro lê a coluna nova");
   const sql = ler("supabase/fase52-comissao-por-servico.sql");
   assert.match(sql, /alter table public[.]servicos_precos add column if not exists comissao_pct numeric[(]5,2[)]/);
   assert.doesNotMatch(sql, /drop column|drop table|delete from|update /i, "só acrescenta");

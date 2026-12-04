@@ -254,24 +254,44 @@
       mudar.addEventListener("click", function () { boxCampo.hidden = false; mostra.hidden = true; mudar.hidden = true; campo.focus(); campo.select(); });
       caixaValor = h("div", { class: "grade" }, [h("div", { class: "linha" }, [mostra, mudar]), boxCampo]);
     }
+    // opcoes.gorjeta (fase 55, pedido da Dom Manolo): "Gorjeta para o barbeiro" abre o campo. O cliente paga junto, na mesma
+    // forma, e ela vai inteira para o barbeiro (no cartão presente não há gorjeta). Resolve também com gorjeta (o texto
+    // digitado; vazio apaga), só quando mudou.
+    var comGorjeta = comValor && Object.prototype.hasOwnProperty.call(opcoes, "gorjeta");
+    var gorjetaInicial = comGorjeta && Number(opcoes.gorjeta) > 0 ? String(opcoes.gorjeta).replace(".", ",") : "";
+    var campoGorjeta = null, caixaGorjeta = null;
+    if (comGorjeta) {
+      campoGorjeta = h("input", { name: "gorjeta", inputmode: "decimal", autocomplete: "off", placeholder: "Ex.: 10,00", value: gorjetaInicial });
+      var boxGorjeta = h("label", { class: "campo" }, ["Gorjeta para o barbeiro em R$ (paga junto, na mesma forma)", campoGorjeta]);
+      var abrirGorjeta = h("button", { type: "button", class: "botao mini", texto: "Gorjeta para o barbeiro" });
+      boxGorjeta.hidden = !gorjetaInicial;
+      abrirGorjeta.hidden = !!gorjetaInicial;
+      abrirGorjeta.addEventListener("click", function () { boxGorjeta.hidden = false; abrirGorjeta.hidden = true; campoGorjeta.focus(); });
+      caixaGorjeta = h("div", { class: "grade" }, [abrirGorjeta, boxGorjeta]);
+    }
+    var numero = function (v) { return /^\d{1,6}([.,]\d{1,2})?$/.test(v.replace(/\./g, "").replace(/^R\$\s*/, "")); };
     return P.janela({
       titulo: titulo || "Como o cliente pagou?",
       conteudo: h("div", { class: "grade" }, [
         detalhe ? h("p", { class: "nota p", texto: detalhe }) : null,
         caixaValor,
+        caixaGorjeta,
         h("div", { class: "formas-pag" }, P.FORMAS_ATENDIMENTO.map(function (f) { return h("button", { value: f[0], class: "botao", texto: f[1] }); })),
       ]),
       acoes: [{ texto: "Voltar", valor: "cancelar" }],
       validar: campo ? function () {
         var v = campo.value.trim();
-        return v && !/^\d{1,6}([.,]\d{1,2})?$/.test(v.replace(/\./g, "").replace(/^R\$\s*/, "")) ? "Use só números no valor, ex.: 130,00" : "";
+        if (v && !numero(v)) return "Use só números no valor, ex.: 130,00";
+        var g = campoGorjeta ? campoGorjeta.value.trim() : "";
+        return g && !numero(g) ? "Use só números na gorjeta, ex.: 10,00" : "";
       } : null,
     }).then(function (r) {
       var forma = P.formaNome(r.valor) ? r.valor : null;
       if (!comValor) return forma;
       if (!forma) return null;
       var v = campo.value.trim();
-      return { forma: forma, valor: v && v !== inicial ? v : undefined };
+      var g = campoGorjeta ? campoGorjeta.value.trim() : "";
+      return { forma: forma, valor: v && v !== inicial ? v : undefined, gorjeta: comGorjeta && g !== gorjetaInicial ? g : undefined };
     });
   };
 

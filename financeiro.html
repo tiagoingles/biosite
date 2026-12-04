@@ -215,6 +215,7 @@ button.perigo{color:var(--erro)}
     <h2>Preços dos serviços</h2>
     <p class="note">O valor do atendimento é gravado quando ele é marcado como realizado. Quem já tinha atendimento realizado sem preço recebe o valor ao salvar aqui.</p>
     <p class="note"><b>Comissão (%)</b> do serviço: preencha só nos serviços que pagam uma comissão diferente (ex.: luzes com 20%). Vazio = vale a comissão de cada barbeiro. Vale para os atendimentos marcados como realizados daqui em diante.</p>
+    <p class="note"><b>Comissão sobre (R$)</b>: preencha só quando a comissão é calculada sobre um valor fixo, e não sobre o preço (ex.: corte infantil com certificado de R$ 40, com a comissão sobre R$ 35). Vazio = a comissão vale sobre o valor cobrado.</p>
     <p class="note"><b>Combo de</b>: marque os serviços que formam o combo (ex.: Botox + corte = Botox e Corte social). O valor do combo se divide na proporção do preço de cada serviço vendido separado, e cada parte paga a sua comissão. Um atendimento "A + B" cujas partes estão na lista já conta como combo.</p>
     <div id="listaPrecos"></div>
     <div id="semPreco" class="linha"></div>
@@ -339,6 +340,8 @@ button.perigo{color:var(--erro)}
       }
       // Cartão presente (pedido da Dom Manolo, 04/12): o serviço foi dado de presente. Não entra no faturamento; a comissão do barbeiro está em Comissões.
       if (p.presente) c.appendChild(el("span", "note", "Cartão presente: " + brl(p.presente) + (p.atendimentosPresente ? " em " + p.atendimentosPresente + (p.atendimentosPresente === 1 ? " atendimento" : " atendimentos") : "") + " (não entra dinheiro; a comissão do barbeiro está em Comissões)."));
+      // Gorjetas (pedido da Dom Manolo, 04/12): do barbeiro. Estão nas formas de pagamento acima, mas não no faturamento.
+      if (p.gorjetas) c.appendChild(el("span", "note", "Gorjetas: " + brl(p.gorjetas) + " (são dos barbeiros: estão nas formas de pagamento, mas não no faturamento; somam no que falta pagar em Comissões)."));
       // O que mais saiu da gaveta e não muda o lucro (o vale já está na comissão)
       if (j.temCaixa && (p.valesCaixa || p.retiradasDono || p.guardadoCaixa)) {
         c.appendChild(el("span", "note", "Saiu da gaveta (não muda o lucro)"));
@@ -473,7 +476,7 @@ button.perigo{color:var(--erro)}
       topo.appendChild(el("span", "pill" + (p.falta > 0 ? " aviso" : ""), textoFalta(p.falta, p.comissao)));
       item.appendChild(topo);
       item.appendChild(el("span", "note", p.atendimentos + (p.atendimentos === 1 ? " atendimento" : " atendimentos") + " · serviços " + brl(p.faturamento) + (p.presente ? " · cartão presente " + brl(p.presente) : "")
-        + " · comissão " + brl(p.comissao) + (p.produtos ? " (produtos " + brl(p.produtos) + ")" : "") + " · já pago " + brl(p.pago)));
+        + " · comissão " + brl(p.comissao) + (p.produtos ? " (produtos " + brl(p.produtos) + ")" : "") + (p.gorjetas ? " · gorjetas " + brl(p.gorjetas) : "") + " · já pago " + brl(p.pago)));
       // Pagar daqui (pedido do Tiago, 03/12): já vem com o que falta no período escolhido
       if (p.ativo || p.falta > 0) {
         var pagar = el("button", p.falta > 0 ? "main" : null, p.falta > 0 ? "Pagar " + brl(p.falta) : "Registrar pagamento");
@@ -489,7 +492,7 @@ button.perigo{color:var(--erro)}
         p.dias.slice().reverse().forEach(function (d) {
           var l = el("div", "detalhe"), t = el("span");
           t.appendChild(el("b", null, diaCurto(d.dia)));
-          t.appendChild(document.createTextNode(" · " + d.atendimentos + (d.atendimentos === 1 ? " atendimento" : " atendimentos") + " · comissão " + brl(d.comissao) + (d.pago ? " · pago " + brl(d.pago) : "")));
+          t.appendChild(document.createTextNode(" · " + d.atendimentos + (d.atendimentos === 1 ? " atendimento" : " atendimentos") + " · comissão " + brl(d.comissao) + (d.gorjeta ? " · gorjeta " + brl(d.gorjeta) : "") + (d.pago ? " · pago " + brl(d.pago) : "")));
           l.appendChild(t);
           det.appendChild(l);
         });
@@ -986,6 +989,11 @@ button.perigo{color:var(--erro)}
       inpC.style.width = "110px"; inpC.setAttribute("aria-label", "Comissão (%) de " + p.nome);
       var lPreco = el("label", null, "Preço (R$)"); lPreco.appendChild(inp);
       var lCom = el("label", null, "Comissão (%)"); lCom.appendChild(inpC);
+      // Comissão sobre valor fixo (pedido da Dom Manolo, 04/12): vazio = a % vale sobre o valor cobrado
+      var inpB = el("input"); inpB.type = "number"; inpB.min = "0.01"; inpB.step = "0.01";
+      inpB.value = p.base == null ? "" : p.base; inpB.placeholder = "o cobrado";
+      inpB.style.width = "110px"; inpB.setAttribute("aria-label", "Comissão sobre (R$) de " + p.nome);
+      var lBase = el("label", null, "Comissão sobre (R$)"); lBase.appendChild(inpB);
       // Combo de: as partes do combo, marcadas na lista. A comissão se divide na proporção do preço de cada parte.
       var partes = (p.combo || []).slice();
       function ehCombo() { return partes.length >= 2; }
@@ -995,6 +1003,7 @@ button.perigo{color:var(--erro)}
       function atualizarCombo() {
         resumoCombo.textContent = partes.length ? "Combo de: " + partes.join(" + ") + (ehCombo() ? " (comissão proporcional)" : " (marque mais um)") : "Combo de… (opcional)";
         inpC.disabled = ehCombo(); inpC.placeholder = ehCombo() ? "proporcional" : "do barbeiro";
+        inpB.disabled = ehCombo(); inpB.placeholder = ehCombo() ? "proporcional" : "o cobrado";
       }
       det.addEventListener("toggle", function () {
         if (!det.open || det.dataset.pronto) return;
@@ -1011,14 +1020,15 @@ button.perigo{color:var(--erro)}
       var btn = el("button", null, "Salvar");
       btn.onclick = function () {
         if (partes.length === 1) { msg("msgPrecos", "Para o combo, marque pelo menos 2 serviços (ou desmarque todos).", "erro"); return; }
-        enviar("salvar-preco", { nome: p.nome, preco: inp.value, comissao: ehCombo() ? "" : inpC.value, combo: partes })
+        enviar("salvar-preco", { nome: p.nome, preco: inp.value, comissao: ehCombo() ? "" : inpC.value, base: ehCombo() ? "" : inpB.value, combo: partes })
           .then(function () {
-            msg("msgPrecos", p.nome + " salvo: " + (ehCombo() ? "combo de " + partes.join(" + ") + ", comissão proporcional." : "comissão " + (inpC.value.trim() === "" ? "de cada barbeiro." : inpC.value.trim().replace(".", ",") + "%.")), "ok");
+            var sobre = !ehCombo() && inpB.value.trim() !== "" ? " sobre " + brl(Number(inpB.value)) : "";
+            msg("msgPrecos", p.nome + " salvo: " + (ehCombo() ? "combo de " + partes.join(" + ") + ", comissão proporcional." : "comissão " + (inpC.value.trim() === "" ? "de cada barbeiro" : inpC.value.trim().replace(".", ",") + "%") + sobre + "."), "ok");
             carregar();
           })
           .catch(function (err) { msg("msgPrecos", err.message, "erro"); });
       };
-      item.appendChild(lPreco); item.appendChild(lCom); item.appendChild(btn); item.appendChild(det);
+      item.appendChild(lPreco); item.appendChild(lCom); item.appendChild(lBase); item.appendChild(btn); item.appendChild(det);
       box.appendChild(item);
     });
     // Serviços já atendidos sem preço: um toque preenche o nome no formulário

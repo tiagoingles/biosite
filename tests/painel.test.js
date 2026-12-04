@@ -633,5 +633,5 @@ test("realizado: o valor cobrado diferente do de sempre é informado na hora; se
   const comum = ler("painel-comum.js");
   assert.ok(comum.includes('"Mudar valor"') && comum.includes('"Valor cobrado em R$"') && comum.includes("valor: v && v !== inicial ? v : undefined"), "o campo de valor no Realizado");
   const agenda = ler("painel-agenda.js");
-  assert.ok(agenda.includes('P.perguntarForma("Como o cliente pagou?", p.servico, { valor: padrao })') && agenda.includes("if (r.valor !== undefined) corpo.valor = r.valor;"), "o Realizado manda o valor só quando mudou");
+  assert.ok(agenda.includes('P.perguntarForma("Como o cliente pagou?", p.servico, { valor: padrao, gorjeta: p.gorjeta })') && agenda.includes("if (r.valor !== undefined) corpo.valor = r.valor;"), "o Realizado manda o valor só quando mudou");
 });

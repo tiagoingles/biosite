@@ -80,7 +80,7 @@ test("tela: Registrar atendimento no caixa aberto abre o encaixe no dia do caixa
     "\"Esse horário ainda não chegou. Coloque a hora em que o atendimento foi feito.\"",
     "if (padrao.aoRegistrar) padrao.aoRegistrar(res, itens);",
     // O Realizado devolve a promessa: um serviço depois do outro
-    "return P.perguntarForma(\"Como o cliente pagou?\", p.servico, { valor: padrao })",
+    "return P.perguntarForma(\"Como o cliente pagou?\", p.servico, { valor: padrao, gorjeta: p.gorjeta })",
     "return encerrar(p, corpo, ctx, botao);",
   ]) assert.ok(agenda.includes(t), t);
 

@@ -192,7 +192,7 @@
         return h("div", { class: "cx-mov" }, [
           h("span", { class: "hora", texto: p.horario }),
           h("div", { class: "cresce" }, [h("b", { texto: p.cliente || "Cliente" }), h("small", { texto: [p.profissional, p.servico].filter(Boolean).join(" · ") })]),
-          h("span", { class: "cx-forma" }, [h("b", { texto: p.forma_pagamento ? P.formaNome(p.forma_pagamento) : "Sem forma" }), h("small", { texto: p.valor == null ? "sem preço" : P.brl(p.valor) })]),
+          h("span", { class: "cx-forma" }, [h("b", { texto: p.forma_pagamento ? P.formaNome(p.forma_pagamento) : "Sem forma" }), h("small", { texto: (p.valor == null ? "sem preço" : P.brl(p.valor)) + (Number(p.gorjeta) ? " + gorjeta " + P.brl(p.gorjeta) : "") })]),
           mudar,
         ]);
       })) : null,
@@ -221,17 +221,22 @@
   // A mesma janela do Realizado: o valor cobrado (toca em "Mudar valor" se o cliente pagou outro) e a forma (o toque na forma salva)
   function ajustarAtendimento(p, botao) {
     var detalhe = [p.cliente, p.servico].filter(Boolean).join(" · ") + ". Pagou outro valor? Toque em Mudar valor e depois na forma de pagamento.";
-    P.perguntarForma("Como o cliente pagou?", detalhe, { valor: p.valor }).then(function (r) {
+    P.perguntarForma("Como o cliente pagou?", detalhe, { valor: p.valor, gorjeta: p.gorjeta }).then(function (r) {
       if (!r) return;
       var corpo = { id: p.id };
       if (r.forma !== p.forma_pagamento) corpo.forma_pagamento = r.forma;
       if (r.valor !== undefined) corpo.valor = r.valor;
-      if (corpo.forma_pagamento === undefined && corpo.valor === undefined) return;
+      if (r.gorjeta !== undefined) corpo.gorjeta = r.gorjeta;
+      if (corpo.forma_pagamento === undefined && corpo.valor === undefined && corpo.gorjeta === undefined) return;
       P.acao(botao, P.api("/api/pedido", { metodo: "PATCH", corpo: corpo })
         .then(function (x) {
           var novo = (x && x.pedido) || {};
           var valor = novo.valor == null ? null : Number(novo.valor);
-          P.toast(corpo.valor !== undefined ? "Valor ajustado: " + (valor == null ? "sem preço" : P.brl(valor)) + " no " + P.formaNome(r.forma) + "." : "Pagamento mudado para " + P.formaNome(r.forma) + ".", "ok");
+          var gorjeta = Number(novo.gorjeta) || 0;
+          var texto = corpo.valor !== undefined ? "Valor ajustado: " + (valor == null ? "sem preço" : P.brl(valor)) + " no " + P.formaNome(r.forma) + "."
+            : corpo.forma_pagamento !== undefined ? "Pagamento mudado para " + P.formaNome(r.forma) + "." : "";
+          if (corpo.gorjeta !== undefined) texto += (texto ? " " : "") + (gorjeta ? "Gorjeta: " + P.brl(gorjeta) + "." : "Sem gorjeta.");
+          P.toast(texto, "ok");
           return carregar();
         })
         .catch(function (e) { P.toast(e.message, "erro"); carregar(); }));
@@ -425,6 +430,8 @@
       h("div", { class: "cx-linhas" }, linhas),
       h("p", { class: "nota p", texto: fora.length ? "Fora da gaveta (entra direto na conta): " + fora.join(" · ") + "." : "Pix e cartão não passam pela gaveta: entram direto na conta." }),
       r.entradas.presente ? h("p", { class: "nota p", texto: textoPresente(r.entradas.presente) }) : null,
+      // Gorjetas (fase 55): já estão nas formas acima (a de dinheiro, na gaveta) e são dos barbeiros
+      r.gorjetas ? h("p", { class: "nota p", texto: "Gorjetas: " + P.brl(r.gorjetas) + " (são dos barbeiros; já estão nas formas de pagamento e somam no que falta pagar a cada um)." }) : null,
     ]);
   }
 
@@ -468,7 +475,7 @@
     var selo = t.falta > 0 ? h("span", { class: "selo selo-info", texto: "Falta " + P.brl(t.falta) })
       : t.comissao > 0 && t.falta === 0 ? h("span", { class: "selo selo-ok", texto: "Tudo pago" }) : null;
     var linhas = k.profissionais.filter(function (p) { return p.atendimentos || p.pago; }).map(function (p) {
-      var detalhe = [plural(p.atendimentos, "atendimento", "atendimentos"), p.presente ? "cartão presente " + P.brl(p.presente) : "", "comissão " + P.brl(p.comissao) + (p.produtos ? " (produtos " + P.brl(p.produtos) + ")" : ""), p.pago ? "já pago " + P.brl(p.pago) : ""].filter(Boolean).join(" · ");
+      var detalhe = [plural(p.atendimentos, "atendimento", "atendimentos"), p.presente ? "cartão presente " + P.brl(p.presente) : "", "comissão " + P.brl(p.comissao) + (p.produtos ? " (produtos " + P.brl(p.produtos) + ")" : ""), p.gorjetas ? "gorjetas " + P.brl(p.gorjetas) : "", p.pago ? "já pago " + P.brl(p.pago) : ""].filter(Boolean).join(" · ");
       if (!p.comissao && p.comissaoPct == null && p.atendimentos) detalhe += " · sem % de comissão (defina no Financeiro)";
       var direita;
       if (aberto && p.falta > 0 && naEquipe[p.id]) {
@@ -552,6 +559,8 @@
     var notas = ["Pix e cartão entram no faturamento, mesmo sem passar pela gaveta.", "Gastos fixos: o valor do mês dividido por 30.", "É a mesma conta do Financeiro."];
     // Cartão presente (fase 51): não é receita; a comissão do barbeiro já está nos custos
     if (r.presente && r.presente.valor) notas.unshift(textoPresente(r.presente.valor, r.presente.qtd) + " A comissão do barbeiro entra nos custos.");
+    // Gorjetas (fase 55): do barbeiro; não são receita nem custo
+    if (r.gorjetas) notas.unshift("Gorjetas: " + P.brl(r.gorjetas) + " (são dos barbeiros: não entram no faturamento nem no lucro).");
     if (j.pendentes) notas.unshift((j.pendentes === 1 ? "1 atendimento sem Realizado ainda não entra" : j.pendentes + " atendimentos sem Realizado ainda não entram") + " nesta conta.");
     // Taxa da maquininha (opcional): o que já foi informado e o botão para informar ou mudar
     var t = j.taxas || {};

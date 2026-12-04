@@ -394,10 +394,11 @@
     if (p.clube_assinante_id && !Number(p.valor)) return encerrar(p, { status: "realizado" }, ctx, botao);
     var cadastrado = (ctx.servicos || []).filter(function (s) { return s.nome === p.servico; })[0];
     var padrao = p.valor != null ? p.valor : cadastrado && cadastrado.preco != null ? cadastrado.preco : null;
-    return P.perguntarForma("Como o cliente pagou?", p.servico, { valor: padrao }).then(function (r) {
+    return P.perguntarForma("Como o cliente pagou?", p.servico, { valor: padrao, gorjeta: p.gorjeta }).then(function (r) {
       if (!r) return;
       var corpo = { status: "realizado", forma_pagamento: r.forma };
       if (r.valor !== undefined) corpo.valor = r.valor;
+      if (r.gorjeta !== undefined) corpo.gorjeta = r.gorjeta;
       return encerrar(p, corpo, ctx, botao);
     });
   }
@@ -407,6 +408,8 @@
       .then(function (res) {
         var v = res && res.pedido && res.pedido.valor;
         var detalhe = [v != null ? P.brl(v) : "", corpo.forma_pagamento ? P.formaNome(corpo.forma_pagamento) : ""].filter(Boolean).join(" no ");
+        var gorjeta = res && res.pedido && Number(res.pedido.gorjeta);
+        if (gorjeta) detalhe += (detalhe ? ", " : "") + "gorjeta " + P.brl(gorjeta);
         P.toast(corpo.status === "realizado" ? "Atendimento realizado" + (detalhe ? " (" + detalhe + ")" : "") + ". Valor lançado no financeiro." : "Registrado como não realizado.", "ok");
         ctx.recarregar();
       })

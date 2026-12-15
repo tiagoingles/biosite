@@ -37,6 +37,8 @@
       botao(primarias, "Realizado", "principal", "check", function (b) { realizado(p, ctx, b); });
       botao(primarias, "Não realizado", "", null, function (b) { naoRealizado(p, ctx, b); });
     }
+    // Marcou "Não realizado" sem querer (pedido do Tiago, 15/12): volta para Realizado sem perguntar nada
+    if (p.status === "nao_realizado" && p.dia <= hoje) botao(secundarias, "Voltar para Realizado", "", "check", function (b) { voltarParaRealizado(p, ctx, b); });
     // Gestão de atrasos: no atendimento de hoje, "Chegou" para o aviso de atraso; atrasado, o WhatsApp vai pronto
     var hojeAtivo = p.dia === hoje && (p.status === "confirmado" || p.status === "avulso");
     var atraso = hojeAtivo && !p.chegou_em ? agoraMin() - P.min(P.hm(p.horario)) : 0;
@@ -410,7 +412,29 @@
         var detalhe = [v != null ? P.brl(v) : "", corpo.forma_pagamento ? P.formaNome(corpo.forma_pagamento) : ""].filter(Boolean).join(" no ");
         var gorjeta = res && res.pedido && Number(res.pedido.gorjeta);
         if (gorjeta) detalhe += (detalhe ? ", " : "") + "gorjeta " + P.brl(gorjeta);
-        P.toast(corpo.status === "realizado" ? "Atendimento realizado" + (detalhe ? " (" + detalhe + ")" : "") + ". Valor lançado no financeiro." : "Registrado como não realizado.", "ok");
+        // Tirou da conta o que estava contado como Realizado: um toque em Desfazer (por alguns segundos) devolve como era, com a
+        // forma de pagamento e a gorjeta que tinha (pedido do Tiago, 15/12: marcou o atendimento errado)
+        var desfazer = corpo.status === "nao_realizado" && p.status === "realizado"
+          ? { texto: "Desfazer", acao: function () { voltarParaRealizado(p, ctx, null, { forma_pagamento: p.forma_pagamento, gorjeta: p.gorjeta }); } }
+          : undefined;
+        P.toast(corpo.status === "realizado" ? "Atendimento realizado" + (detalhe ? " (" + detalhe + ")" : "") + ". Valor lançado no financeiro." : "Registrado como não realizado.", "ok", desfazer);
+        ctx.recarregar();
+      })
+      .catch(function (e) { erro(e); ctx.recarregar(); });
+  }
+
+  // Desfazer o "Não realizado" (pedido do Tiago, 15/12): marcou sem querer. O atendimento volta a ser Realizado, com o valor que
+  // ficou gravado e a comissão de sempre. Não pergunta nada: a forma de pagamento volta em branco ("Sem forma") e o Ajustar muda
+  // depois; só o Desfazer logo depois de marcar devolve a que o atendimento tinha (anterior). Com o caixa do dia fechado, o servidor
+  // pede para reabrir. Devolve a promessa (termina depois de gravar).
+  function voltarParaRealizado(p, ctx, botao, anterior) {
+    var corpo = { id: p.id, status: "realizado" };
+    if (anterior && anterior.forma_pagamento) corpo.forma_pagamento = anterior.forma_pagamento;
+    if (anterior && Number(anterior.gorjeta)) corpo.gorjeta = anterior.gorjeta;
+    return P.acao(botao, P.api("/api/pedido", { metodo: "PATCH", corpo: corpo }))
+      .then(function () {
+        var quem = [P.hm(p.horario), p.cliente].filter(Boolean).join(" · ");
+        P.toast("Voltou para Realizado" + (quem ? ": " + quem : "") + "." + (corpo.forma_pagamento || p.clube_assinante_id ? "" : " Sem forma de pagamento: toque em Ajustar."), "ok");
         ctx.recarregar();
       })
       .catch(function (e) { erro(e); ctx.recarregar(); });
@@ -1423,6 +1447,7 @@
   // A aba Caixa resolve os atendimentos sem Realizado com as mesmas janelas da agenda
   P.realizado = realizado;
   P.naoRealizado = naoRealizado;
+  P.voltarParaRealizado = voltarParaRealizado;
   P.temposDosServicos = temposDosServicos; // a aba Espera usa para saber o tempo do serviço
   P.oferecerHorarios = oferecerHorarios;
   P.venderProduto = venderProduto;

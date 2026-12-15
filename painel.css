@@ -652,6 +652,9 @@ html.q-sem-rolagem, html.q-sem-rolagem body { overflow: hidden; }
 .cx-mov-linha { display: flex; align-items: center; gap: 10px; }
 .cx-mov-acoes { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-left: 44px; }
 .cx-mov-acoes .botao { min-height: 30px; white-space: nowrap; }
+/* Não realizados do dia, no fim do cartão "Como cada atendimento foi pago": o botão Voltar para Realizado desfaz */
+.cx-nao-lista { display: grid; gap: 8px; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--linha); }
+.cx-nao-lista .cx-sub, .cx-nao-lista .nota { margin: 0; }
 .cx-opcoes { display: grid; gap: 8px; }
 .cx-opcao { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 12px; cursor: pointer; }
 .cx-opcao input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--acento); }

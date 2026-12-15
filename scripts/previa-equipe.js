@@ -290,7 +290,9 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         const linha = (p) => ({ id: p.id, status: p.status, dia: p.dia, horario: p.horario.slice(0, 5), horario_fim: String(p.horario_fim || "").slice(0, 5), duracao_min: p.duracao_min, cliente: p.cliente, servico: p.servico, profissional: p.profissional, profissional_id: p.profissional_id, valor: p.valor == null ? null : Number(p.valor), forma_pagamento: p.forma_pagamento || null, clube_assinante_id: p.clube_assinante_id || null });
         const semRealizado = doDia.filter((p) => p.status === "confirmado" || p.status === "avulso").map((p) => ({ ...linha(p), conta: jaAconteceu(p, hoje, agoraPrev()) })).sort((a, b) => a.horario.localeCompare(b.horario));
         const realizados = doDia.filter((p) => p.status === "realizado").map(linha).sort((a, b) => a.horario.localeCompare(b.horario));
-        return json(res, 200, { ...comuns, dia: hoje, caixa: D.caixaPrev, movimentos, ...c, pendentes: semRealizado.length, aContar: semRealizado.filter((p) => p.conta).length, semRealizado, realizados, vendas: vendasHoje.map(linhaVenda) });
+        // Os marcados como Não realizado (com o motivo): "Voltar para Realizado" desfaz
+        const naoRealizados = doDia.filter((p) => p.status === "nao_realizado").map((p) => ({ ...linha(p), motivo: p.motivo || null })).sort((a, b) => a.horario.localeCompare(b.horario));
+        return json(res, 200, { ...comuns, dia: hoje, caixa: D.caixaPrev, movimentos, ...c, pendentes: semRealizado.length, aContar: semRealizado.filter((p) => p.conta).length, semRealizado, realizados, naoRealizados, vendas: vendasHoje.map(linhaVenda) });
       }
       if (q.area === "financeiro") {
         // Comissões de um período (pedido do Tiago, 03/12): as linhas do Financeiro e os pagamentos feitos hoje no caixa da prévia

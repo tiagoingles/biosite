@@ -487,3 +487,145 @@ test("telas: o caixa lista os marcados com Não realizado em cada um, um botão 
   assert.ok(ler("painel.css").includes(".cx-mov.cx-com-nao") && ler("painel.css").includes(".cx-mov-acoes"), "o botão da exceção tem estilo, junto com o Ajustar na segunda linha");
   assert.ok(entradas.includes('h("div", { class: "cx-mov-acoes" }, [nao, mudar])'), "as duas ações do ajuste do caixa ficam juntas embaixo de cada atendimento");
 });
+
+// ---------- desfazer a exceção: Não realizado -> Realizado (pedido do Tiago, 15/12: marcou o atendimento errado) ----------
+const atualNao = (extra) => ({ id: NOVO, status: "nao_realizado", profissional_id: UUIDS.bruno, dia: A.daquiA(-1), servico: "Corte", valor: "40.00", forma_pagamento: null, gorjeta: null, clube_assinante_id: null, ...extra });
+// A lista de preços e o barbeiro: o Realizado de sempre precisa deles para a comissão
+const contasDoRealizado = [
+  { metodo: "GET", padrao: /rest[/]v1[/]servicos_precos[?]/, resposta: (url) => ({ corpo: SERVICOS.filter((s) => s.nome === decodeURIComponent(/nome=eq[.]([^&]*)/.exec(url)[1])) }) },
+  { metodo: "GET", padrao: /rest[/]v1[/]profissionais[?]id=eq[.]/, resposta: (url) => ({ corpo: BARBEIROS.filter((p) => url.includes(p.id)) }) },
+];
+const desfazer = (token, corpo) => A.chamar(pedido, { metodo: "PATCH", corpo: { id: NOVO, status: "realizado", ...corpo }, token });
+const patchUnico = (chamadas) => chamadas.find((c) => c.metodo === "PATCH" && /rest[/]v1[/]pedidos[?]/.test(c.url));
+const semPatch = (chamadas) => chamadas.filter((c) => c.metodo === "PATCH").length === 0;
+
+test("desfazer: o dono volta um Não realizado para Realizado, com o valor gravado e a comissão de sempre, sem forma de pagamento", async () => {
+  const chamadas = bancoDaExcecao({ atual: atualNao(), extras: contasDoRealizado });
+  const r = await desfazer("token-dono");
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.equal(r.body.pedido.status, "realizado");
+  const patch = patchUnico(chamadas);
+  assert.ok(patch.url.includes("status=eq.nao_realizado") && patch.url.includes("barbearia_id=eq." + B), "só muda o que ainda está Não realizado, desta barbearia");
+  assert.deepEqual(patch.corpo, { status: "realizado", motivo: null, comissao_pct: 40 }, "o motivo sai, o valor gravado fica e a forma de pagamento volta em branco");
+  const confere = chamadas.find((c) => c.url.includes("/caixas?"));
+  assert.ok(confere.url.includes("dia=eq." + A.daquiA(-1)) && confere.url.includes("fechado_em=not.is.null"), "olha se o caixa DAQUELE dia foi fechado");
+});
+
+test("desfazer: sem valor gravado vale o preço da lista; o Desfazer logo depois de marcar devolve a forma e a gorjeta que tinha", async () => {
+  let chamadas = bancoDaExcecao({ atual: atualNao({ valor: null }), extras: contasDoRealizado });
+  let r = await desfazer("token-dono");
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.deepEqual(patchUnico(chamadas).corpo, { status: "realizado", motivo: null, valor: 40, comissao_pct: 40 });
+
+  chamadas = bancoDaExcecao({ atual: atualNao(), extras: contasDoRealizado });
+  r = await desfazer("token-dono", { forma_pagamento: "pix", gorjeta: 5 });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.deepEqual(patchUnico(chamadas).corpo, { status: "realizado", motivo: null, comissao_pct: 40, forma_pagamento: "pix", gorjeta: 5 });
+
+  r = await desfazer("token-dono", { forma_pagamento: "cheque" });
+  assert.equal(r.statusCode, 400, "forma de pagamento que não existe continua recusada");
+});
+
+test("desfazer: caixa do dia fechado pede para reabrir; dia que vem e dois toques ao mesmo tempo não gravam", async () => {
+  let chamadas = bancoDaExcecao({ atual: atualNao(), fechado: true, extras: contasDoRealizado });
+  let r = await desfazer("token-dono");
+  assert.equal(r.statusCode, 409);
+  assert.match(r.body.message, /caixa de \d\d\/\d\d já foi fechado.*Reabra o caixa/);
+  assert.ok(semPatch(chamadas), "nada foi gravado");
+
+  chamadas = bancoDaExcecao({ atual: atualNao({ dia: A.daquiA(1) }), extras: contasDoRealizado });
+  r = await desfazer("token-dono");
+  assert.equal(r.statusCode, 409);
+  assert.match(r.body.message, /ainda não aconteceu/);
+  assert.ok(semPatch(chamadas));
+
+  bancoDaExcecao({ atual: atualNao(), patch: { corpo: [] }, extras: contasDoRealizado });
+  r = await desfazer("token-dono");
+  assert.equal(r.statusCode, 409);
+  assert.match(r.body.message, /já foi alterado/);
+});
+
+test("desfazer: o barbeiro faz nos atendimentos dele; no de outro barbeiro, não", async () => {
+  let chamadas = bancoDaExcecao({ atual: atualNao(), extras: contasDoRealizado });
+  let r = await desfazer("token-bruno");
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.equal(chamadas.filter((c) => c.metodo === "PATCH").length, 1);
+
+  chamadas = bancoDaExcecao({ atual: atualNao({ profissional_id: UUIDS.rafael }), extras: contasDoRealizado });
+  r = await desfazer("token-bruno");
+  assert.equal(r.statusCode, 403);
+  assert.ok(semPatch(chamadas));
+});
+
+test("desfazer: a comissão do clube fica; o que não está Não realizado segue as regras de sempre", async () => {
+  let chamadas = bancoDaExcecao({ atual: atualNao({ clube_assinante_id: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1", valor: "0.00" }), extras: contasDoRealizado });
+  let r = await desfazer("token-dono");
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.ok(!("comissao_valor" in patchUnico(chamadas).corpo), "a comissão do clube veio do agendamento e fica");
+
+  // Cancelado e já Realizado não voltam por aqui: só dá para encerrar o confirmado ou avulso
+  for (const status of ["cancelado", "realizado"]) {
+    chamadas = bancoDaExcecao({ atual: atualNao({ status }), extras: contasDoRealizado });
+    r = await desfazer("token-dono");
+    assert.equal(r.statusCode, 409, status);
+    assert.match(r.body.message, /Só dá para encerrar/);
+    assert.ok(semPatch(chamadas), status);
+  }
+
+  // Confirmado -> Realizado segue o caminho de sempre: não olha o caixa
+  chamadas = bancoDaExcecao({ atual: atualNao({ status: "confirmado" }), extras: contasDoRealizado, patch: (u, o, corpo) => ({ corpo: [{ id: NOVO, servico: "Corte", dia: A.daquiA(-1), ...corpo }] }) });
+  r = await desfazer("token-dono");
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.ok(patchUnico(chamadas).url.includes("status=in.(confirmado,avulso)"));
+  assert.equal(chamadas.filter((c) => c.url.includes("/caixas?")).length, 0);
+});
+
+test("desfazer: a prótese volta a ser manutenção na ficha do cliente", async () => {
+  const dia = A.daquiA(-2);
+  const rotas = [
+    ...contasDoRealizado,
+    { metodo: "GET", padrao: /rest[/]v1[/]clientes[?]id=eq[.]/, resposta: { corpo: [{ telefone: "11999990000" }] } },
+    { metodo: "GET", padrao: /rest[/]v1[/]protese_clientes[?]/, resposta: { corpo: [{ id: FICHA, profissional_id: UUIDS.bruno, ultima_manutencao: A.daquiA(-40), aplicada_em: A.daquiA(-90) }] } },
+    { metodo: "POST", padrao: /rest[/]v1[/]protese_manutencoes/, resposta: { status: 201 } },
+    { metodo: "PATCH", padrao: /rest[/]v1[/]protese_clientes[?]id=eq[.]/, resposta: { status: 204 } },
+  ];
+  const chamadas = bancoDaExcecao({
+    atual: atualNao({ servico: "Manutenção de Prótese Capilar", valor: "130.00", dia }),
+    extras: rotas,
+    patch: (u, o, corpo) => ({ corpo: [{ id: NOVO, barbearia_id: B, dia, servico: "Manutenção de Prótese Capilar", cliente_id: CLIENTE, profissional_id: UUIDS.bruno, ...corpo }] }),
+  });
+  const r = await desfazer("token-dono");
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  const nova = chamadas.find((c) => c.metodo === "POST" && c.url.includes("protese_manutencoes"));
+  assert.equal(nova.corpo.pedido_id, NOVO);
+  assert.equal(nova.corpo.protese_cliente_id, FICHA);
+  assert.equal(nova.corpo.dia, dia);
+  assert.equal(chamadas.find((c) => c.metodo === "PATCH" && c.url.includes("protese_clientes")).corpo.ultima_manutencao, dia, "a próxima manutenção conta daqui de novo");
+});
+
+test("caixa: os marcados como Não realizado do dia vêm numa lista, com o motivo, para desfazer; a conta e a lista dos marcados não mudam", async () => {
+  const feito = doDia({ status: "realizado", horario: "08:00:00", valor: "30.00", forma_pagamento: "dinheiro" });
+  const nao1 = doDia({ status: "nao_realizado", horario: "09:30:00", motivo: "cliente_nao_apareceu", cliente: "João", valor: "40.00" });
+  const nao2 = doDia({ status: "nao_realizado", horario: "08:30:00", motivo: "reagendado", cliente: "Maria", servico: "Luzes", valor: null });
+  const outroDia = doDia({ status: "nao_realizado", dia: A.daquiA(-1), cliente: "Outro dia" });
+  bancoDoCaixa([feito, nao1, nao2, outroDia]);
+  const r = await A.chamar(equipe, { query: { area: "caixa" }, token: "token-dono" });
+  assert.equal(r.statusCode, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.naoRealizados.map((p) => [p.horario, p.cliente, p.motivo]), [["08:30", "Maria", "reagendado"], ["09:30", "João", "cliente_nao_apareceu"]], "só os do dia, por horário, com o motivo");
+  assert.equal(r.body.naoRealizados[0].valor, null);
+  assert.deepEqual([r.body.total, r.body.pendentes, r.body.realizados.length], [30, 0, 1], "não entram na conta nem na lista dos marcados");
+});
+
+test("telas: Voltar para Realizado no cartão do atendimento e na lista de Não realizados do caixa, e Desfazer logo depois de marcar", () => {
+  const agenda = ler("painel-agenda.js");
+  assert.ok(agenda.includes('p.status === "nao_realizado" && p.dia <= hoje') && agenda.includes('"Voltar para Realizado"'), "o cartão do Não realizado tem o botão");
+  assert.ok(agenda.includes("function voltarParaRealizado(p, ctx, botao, anterior)") && agenda.includes("P.voltarParaRealizado = voltarParaRealizado;"), "a agenda empresta a janela ao caixa");
+  assert.ok(agenda.includes('corpo.status === "nao_realizado" && p.status === "realizado"') && agenda.includes('texto: "Desfazer"'), "o aviso do Não realizado oferece Desfazer, só para o que estava contado como Realizado");
+  assert.ok(agenda.includes("forma_pagamento: p.forma_pagamento, gorjeta: p.gorjeta"), "o Desfazer devolve a forma de pagamento e a gorjeta que o atendimento tinha");
+  const aba = ler("painel-caixa.js");
+  const lista = aba.slice(aba.indexOf("function naoRealizadosDoDia"), aba.indexOf("function registrarAtendimento"));
+  assert.ok(aba.includes("naoRealizadosDoDia(j),"), "a lista aparece no cartão de como cada atendimento foi pago (caixa aberto)");
+  assert.ok(lista.includes('"Não realizados ("') && lista.includes("Voltar para Realizado") && lista.includes("P.voltarParaRealizado(p, contextoDaAgenda(), voltar)"), "cada um tem o botão que desfaz");
+  assert.ok(lista.includes('p.motivo === "reagendado" ? "Reagendado" : "Não apareceu"'), "e mostra o motivo");
+  assert.ok(ler("painel.css").includes(".cx-nao-lista"), "a lista tem estilo");
+});

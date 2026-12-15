@@ -226,6 +226,31 @@
           h("div", { class: "cx-mov-acoes" }, [nao, mudar]),
         ]);
       })) : null,
+      naoRealizadosDoDia(j),
+    ]);
+  }
+
+  // Os marcados como Não realizado neste dia (pedido do Tiago, 15/12): saíram da conta do caixa e do Financeiro. Marcou o errado?
+  // "Voltar para Realizado" desfaz (a forma de pagamento volta em branco, o Ajustar muda depois). Só com o caixa aberto, como o
+  // resto do cartão: com o caixa fechado o fechamento guarda a foto do dia, e o servidor pede para reabrir.
+  function naoRealizadosDoDia(j) {
+    var lista = j.naoRealizados || [];
+    if (!lista.length) return null;
+    return h("div", { class: "cx-nao-lista" }, [
+      h("span", { class: "cx-sub", texto: "Não realizados (" + lista.length + ")" }),
+      h("p", { class: "nota p", texto: "Estes saíram da conta do caixa e do Financeiro. Marcou um sem querer? Toque em Voltar para Realizado." }),
+      h("div", { class: "lista" }, lista.map(function (p) {
+        var voltar = h("button", { type: "button", class: "botao mini", texto: "Voltar para Realizado", "aria-label": "Voltar para Realizado: " + (p.cliente || "Cliente") + " às " + p.horario });
+        voltar.onclick = function () { P.voltarParaRealizado(p, contextoDaAgenda(), voltar); };
+        return h("div", { class: "cx-mov cx-com-nao" }, [
+          h("div", { class: "cx-mov-linha" }, [
+            h("span", { class: "hora", texto: p.horario }),
+            h("div", { class: "cresce" }, [h("b", { texto: p.cliente || "Cliente" }), h("small", { texto: [p.profissional, p.servico].filter(Boolean).join(" · ") })]),
+            h("span", { class: "cx-forma" }, [h("b", { texto: p.motivo === "reagendado" ? "Reagendado" : "Não apareceu" }), h("small", { texto: p.valor == null ? "sem preço" : P.brl(p.valor) })]),
+          ]),
+          h("div", { class: "cx-mov-acoes" }, [voltar]),
+        ]);
+      })),
     ]);
   }
 

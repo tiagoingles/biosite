@@ -138,13 +138,15 @@
     P.trocar(el.avisos, lista);
   }
 
-  // Atendimentos do dia ainda sem Realizado: cada um com hora, barbeiro, cliente e serviço, e os três jeitos de
-  // resolver sem sair do caixa: Realizado (pergunta como pagou), Não realizado ou Abrir o atendimento (pedido da Dom Manolo, 02/12)
+  // Atendimentos marcados do dia que ainda não viraram Realizado (pedidos da Dom Manolo, 02/12, e do Tiago, 15/12: atendimento
+  // marcado conta como Realizado). Os que já aconteceram viram Realizado sozinhos ao fechar o caixa, ou já no botão de cima; a
+  // equipe só toca em Não realizado nos que não foram. Cada um tem também Realizado (pergunta como pagou) e Abrir o atendimento.
   function cartaoSemRealizado(j) {
     var lista = j.semRealizado;
-    var titulo = lista.length === 1 ? "1 atendimento sem Realizado" : lista.length + " atendimentos sem Realizado";
+    var aContar = j.aContar || 0;
+    var titulo = lista.length === 1 ? "1 atendimento marcado" : lista.length + " atendimentos marcados";
     var linhas = lista.map(function (p) {
-      var realizar = h("button", { type: "button", class: "botao p principal", texto: "Realizado" });
+      var realizar = h("button", { type: "button", class: "botao p", texto: "Realizado" });
       realizar.onclick = function () { P.realizado(p, contextoDaAgenda(), realizar); };
       var nao = h("button", { type: "button", class: "botao p", texto: "Não realizado" });
       nao.onclick = function () { P.naoRealizado(p, contextoDaAgenda()); };
@@ -152,15 +154,36 @@
       abrir.onclick = function () { abrirAtendimento(p, abrir); };
       return h("div", { class: "cx-pend" }, [
         h("div", { class: "cx-pend-topo" }, [h("b", { texto: p.horario + " · " + (p.profissional || "sem barbeiro") }), h("span", { class: "valor", texto: p.valor == null ? "sem preço" : P.brl(p.valor) })]),
-        h("small", { texto: [p.cliente, p.servico].filter(Boolean).join(" · ") }),
-        h("div", { class: "cx-pend-acoes" }, [realizar, nao, abrir]),
+        h("small", { texto: [p.cliente, p.servico].filter(Boolean).join(" · ") + (p.conta === false ? " · ainda não aconteceu" : "") }),
+        h("div", { class: "cx-pend-acoes" }, [nao, realizar, abrir]),
       ]);
     });
+    var contar = null;
+    if (aContar) {
+      contar = h("button", { type: "button", class: "botao principal g cheio" }, [P.icone("check"), aContar === 1 ? "Contar como Realizado" : "Contar todos como Realizado"]);
+      contar.onclick = function () { contarMarcados(contar); };
+    }
+    var nota = aContar
+      ? "Atendimento marcado conta como Realizado: ao fechar o caixa, " + (aContar === lista.length ? (aContar === 1 ? "este entra" : "todos entram") : aContar + " destes entram") + " na conta sozinhos. Toque em Não realizado só no que não aconteceu."
+        + (aContar < lista.length ? " O que ainda não chegou na hora fica de fora." : "")
+      : "Estes ainda não chegaram na hora marcada: ficam de fora da conta. Se não vão acontecer, toque em Não realizado.";
     return h("section", { class: "cartao cx-pendentes" }, [
       h("h2", { texto: titulo + " (" + P.diaCurto(j.dia) + ")" }),
-      h("p", { class: "nota p", texto: "O valor só entra na conta do caixa depois de marcar Realizado. Resolva aqui mesmo, antes de fechar." }),
+      h("p", { class: "nota p", texto: nota }),
+      contar,
       h("div", { class: "lista" }, linhas),
     ]);
+  }
+
+  // "Contar todos como Realizado": o marcado que já aconteceu entra na conta agora, para ver o resultado e ajustar a forma de
+  // pagamento antes de fechar (fechar o caixa faz o mesmo, se ninguém tocar)
+  function contarMarcados(botao) {
+    P.acao(botao, api({ acao: "realizar-marcados" }).then(function (x) {
+      var n = x.realizados || 0;
+      var aviso = x.semPreco ? " " + (x.semPreco === 1 ? "1 ficou sem preço" : x.semPreco + " ficaram sem preço") + ": toque em Ajustar para informar o valor." : "";
+      P.toast((n === 1 ? "1 atendimento contado como Realizado." : n + " atendimentos contados como Realizado.") + aviso, "ok");
+      return carregar();
+    }).catch(function (e) { P.toast(e.message, "erro"); carregar(); }));
   }
 
   // Abrir o atendimento: a janela do atendimento (remarcar, trocar serviço, valor, cancelar...), sem sair do caixa
@@ -184,16 +207,23 @@
     P.trocar(el.entradas, [
       h("div", { class: "cartao-topo" }, [h("h2", { texto: "Como cada atendimento foi pago" }), novo]),
       h("p", { class: "nota p", texto: lista.length
-        ? "O cliente pagou outro valor ou marcou a forma errada? Toque em Ajustar. O dinheiro esperado na gaveta acompanha. Algum atendimento ficou de fora da agenda? Toque em Registrar atendimento."
+        ? "Todo atendimento marcado conta como Realizado. Algum não aconteceu? Toque em Não realizado. O cliente pagou outro valor ou marcou a forma errada? Toque em Ajustar. O dinheiro esperado na gaveta acompanha. Algum ficou de fora da agenda? Toque em Registrar atendimento."
+          + (lista.some(function (p) { return !p.forma_pagamento; }) ? " Sem forma quer dizer que ainda ninguém disse como o cliente pagou: esse valor não entra na conta da gaveta." : "")
         : "Nenhum atendimento com Realizado " + (j.dia === j.hoje ? "hoje" : "neste dia") + " ainda. Algum ficou de fora da agenda? Toque em Registrar atendimento." }),
       lista.length ? h("div", { class: "lista" }, lista.map(function (p) {
         var mudar = h("button", { type: "button", class: "botao mini", texto: "Ajustar", "aria-label": "Ajustar o pagamento de " + (p.cliente || "Cliente") + " às " + p.horario });
         mudar.onclick = function () { ajustarAtendimento(p, mudar); };
-        return h("div", { class: "cx-mov" }, [
-          h("span", { class: "hora", texto: p.horario }),
-          h("div", { class: "cresce" }, [h("b", { texto: p.cliente || "Cliente" }), h("small", { texto: [p.profissional, p.servico].filter(Boolean).join(" · ") })]),
-          h("span", { class: "cx-forma" }, [h("b", { texto: p.forma_pagamento ? P.formaNome(p.forma_pagamento) : "Sem forma" }), h("small", { texto: (p.valor == null ? "sem preço" : P.brl(p.valor)) + (Number(p.gorjeta) ? " + gorjeta " + P.brl(p.gorjeta) : "") })]),
-          mudar,
+        // A exceção (pedido do Tiago, 15/12): o marcado já conta como Realizado; este botão tira da conta o que não aconteceu
+        var nao = h("button", { type: "button", class: "botao mini perigo cx-nao", texto: "Não realizado", "aria-label": "Marcar como não realizado: " + (p.cliente || "Cliente") + " às " + p.horario });
+        nao.onclick = function () { P.naoRealizado(p, contextoDaAgenda()); };
+        // Duas linhas: em cima a hora, quem e o quê e como pagou (o nome ganha espaço); embaixo as duas ações do ajuste do caixa
+        return h("div", { class: "cx-mov cx-com-nao" }, [
+          h("div", { class: "cx-mov-linha" }, [
+            h("span", { class: "hora", texto: p.horario }),
+            h("div", { class: "cresce" }, [h("b", { texto: p.cliente || "Cliente" }), h("small", { texto: [p.profissional, p.servico].filter(Boolean).join(" · ") })]),
+            h("span", { class: "cx-forma" }, [h("b", { texto: p.forma_pagamento ? P.formaNome(p.forma_pagamento) : "Sem forma" }), h("small", { texto: (p.valor == null ? "sem preço" : P.brl(p.valor)) + (Number(p.gorjeta) ? " + gorjeta " + P.brl(p.gorjeta) : "") })]),
+          ]),
+          h("div", { class: "cx-mov-acoes" }, [nao, mudar]),
         ]);
       })) : null,
     ]);
@@ -561,7 +591,9 @@
     if (r.presente && r.presente.valor) notas.unshift(textoPresente(r.presente.valor, r.presente.qtd) + " A comissão do barbeiro entra nos custos.");
     // Gorjetas (fase 55): do barbeiro; não são receita nem custo
     if (r.gorjetas) notas.unshift("Gorjetas: " + P.brl(r.gorjetas) + " (são dos barbeiros: não entram no faturamento nem no lucro).");
-    if (j.pendentes) notas.unshift((j.pendentes === 1 ? "1 atendimento sem Realizado ainda não entra" : j.pendentes + " atendimentos sem Realizado ainda não entram") + " nesta conta.");
+    // Marcados que ainda não viraram Realizado: os que já aconteceram entram sozinhos ao fechar o caixa (pedido do Tiago, 15/12)
+    if (j.aContar) notas.unshift((j.aContar === 1 ? "1 atendimento marcado entra" : j.aContar + " atendimentos marcados entram") + " como Realizado ao fechar o caixa e ainda não " + (j.aContar === 1 ? "está" : "estão") + " nesta conta.");
+    if (j.pendentes > (j.aContar || 0)) notas.unshift(((j.pendentes - (j.aContar || 0)) === 1 ? "1 atendimento que ainda não chegou na hora fica" : (j.pendentes - (j.aContar || 0)) + " atendimentos que ainda não chegaram na hora ficam") + " fora desta conta.");
     // Taxa da maquininha (opcional): o que já foi informado e o botão para informar ou mudar
     var t = j.taxas || {};
     var informadas = TAXAS.filter(function (f) { return t[f[0]] != null; }).map(function (f) { return f[2] + " " + pctBr(t[f[0]]) + "%"; });
@@ -727,7 +759,11 @@
     });
     fica.input.addEventListener("input", function () { ficaMexido = true; atualizar(); });
     atualizar();
-    var pendentes = dados.pendentes ? h("p", { class: "aviso-faixa alerta", texto: (dados.pendentes === 1 ? "1 atendimento ainda está" : dados.pendentes + " atendimentos ainda estão") + " sem Realizado (a lista está no alto da tela): o valor fica de fora deste fechamento." }) : null;
+    // Marcado conta como Realizado (pedido do Tiago, 15/12): ao fechar, o que já aconteceu entra sozinho, sem a forma de pagamento
+    // (fica em "Sem forma informada", que não é dinheiro da gaveta). Só falta mexer no que não aconteceu: Não realizado, antes.
+    var aContar = dados.aContar || 0, adiante = (dados.pendentes || 0) - aContar;
+    var pendentes = aContar ? h("p", { class: "aviso-faixa info", texto: (aContar === 1 ? "1 atendimento marcado entra" : aContar + " atendimentos marcados entram") + " como Realizado ao fechar. Algum não aconteceu? Volte, toque em Não realizado na lista e feche depois. Quem pagou em dinheiro e está sem forma: toque em Ajustar antes de contar a gaveta." }) : null;
+    var adianteAviso = adiante > 0 ? h("p", { class: "aviso-faixa alerta", texto: (adiante === 1 ? "1 atendimento ainda não chegou" : adiante + " atendimentos ainda não chegaram") + " na hora marcada: o valor fica de fora deste fechamento." }) : null;
     P.janela({
       titulo: dados.dia === dados.hoje ? "Fechar o caixa" : "Fechar o caixa de " + P.dataBr(dados.dia),
       conteudo: h("div", { class: "grade" }, [
@@ -735,6 +771,7 @@
         h("div", { class: "cx-linhas" }, [linha("Deve ter na gaveta", esperado)]),
         fora.length ? h("p", { class: "nota p", texto: "Fora da gaveta, não conte: " + fora.join(" · ") + "." }) : null,
         pendentes,
+        adianteAviso,
         antes ? h("p", { class: "nota p", texto: textoContagemAnterior(antes) }) : null,
         contado.label,
         resultado,
@@ -754,7 +791,7 @@
     }).then(function (r) {
       if (r.valor !== "ok") return;
       enviar({ acao: "fechar", contado: contado.input.value, ficaTroco: fica.input.value, observacao: obs.input.value }, function (x) {
-        return "Caixa fechado: " + textoDiferenca(x.diferenca) + ".";
+        return "Caixa fechado: " + textoDiferenca(x.diferenca) + "." + (x.realizados ? " " + (x.realizados === 1 ? "1 atendimento marcado foi contado" : x.realizados + " atendimentos marcados foram contados") + " como Realizado." : "");
       });
     });
   }

@@ -79,7 +79,7 @@ test("caixa: retirada e reforço só no caixa aberto; fechar grava o esperado, o
   assert.equal((await post({ acao: "fechar", contado: "" })).statusCode, 400, "precisa contar a gaveta");
   r = await post({ acao: "fechar", contado: "55,00", observacao: "ok" });
   assert.equal(r.statusCode, 200, JSON.stringify(r.body));
-  assert.deepEqual(r.body, { esperado: 60, contado: 55, diferenca: -5, ficaTroco: 50, recolhido: 5 }, "50 de troco + 40 em dinheiro - 30 de retirada; faltaram 5; sem resposta, fica o troco da abertura");
+  assert.deepEqual(r.body, { esperado: 60, contado: 55, diferenca: -5, ficaTroco: 50, recolhido: 5, realizados: 0 }, "50 de troco + 40 em dinheiro - 30 de retirada; faltaram 5; sem resposta, fica o troco da abertura");
   const fecha = chamadas.find((c) => c.metodo === "PATCH");
   assert.ok(fecha.url.includes(`id=eq.${CAIXA}&fechado_em=is.null`), "só fecha o que está aberto");
   assert.deepEqual(fecha.corpo.resumo.entradas, { dinheiro: 40, pix: 0, debito: 0, credito: 0, parcelado: 0, presente: 0, sem: 0 });
@@ -117,7 +117,7 @@ test("caixa: o troco que fica não passa do contado; o dono escolhe quanto fica"
   assert.equal(chamadas.filter((c) => c.metodo === "PATCH").length, 0, "nada fechado");
   r = await post({ acao: "fechar", contado: "90,00", ficaTroco: "20,00" });
   assert.equal(r.statusCode, 200, JSON.stringify(r.body));
-  assert.deepEqual(r.body, { esperado: 90, contado: 90, diferenca: 0, ficaTroco: 20, recolhido: 70 });
+  assert.deepEqual(r.body, { esperado: 90, contado: 90, diferenca: 0, ficaTroco: 20, recolhido: 70, realizados: 0 });
   // Contou menos que o troco da abertura: sem resposta, fica tudo
   A.instalarFetch(rotas({ caixa: aberto }));
   r = await post({ acao: "fechar", contado: "30" });

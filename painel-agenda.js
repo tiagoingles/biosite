@@ -421,7 +421,15 @@
       h("label", { class: "chave" }, [h("input", { type: "radio", name: "motivo", value: "cliente_nao_apareceu", checked: true }), "Cliente não apareceu"]),
       h("label", { class: "chave" }, [h("input", { type: "radio", name: "motivo", value: "reagendado" }), "Foi reagendado"]),
     ]);
-    P.janela({ titulo: "Por que não foi realizado?", conteudo: escolha, acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Registrar", classe: "principal", valor: "ok" }] }).then(function (r) {
+    // Qual atendimento é (a aba Caixa abre esta janela de uma lista) e, se já estava contado como Realizado (o marcado conta
+    // como Realizado, pedido do Tiago, 15/12), o que muda
+    var quem = [P.hm(p.horario), p.cliente, p.servico].filter(Boolean).join(" · ");
+    var conteudo = h("div", { class: "grade" }, [
+      quem ? h("p", { class: "nota", texto: quem }) : null,
+      p.status === "realizado" ? h("p", { class: "nota", texto: "Este atendimento estava contado como Realizado. Ao registrar, ele sai da conta do caixa e do Financeiro." }) : null,
+      escolha,
+    ]);
+    P.janela({ titulo: "Por que não foi realizado?", conteudo: conteudo, acoes: [{ texto: "Voltar", valor: "cancelar" }, { texto: "Registrar", classe: "principal", valor: "ok" }] }).then(function (r) {
       if (r.valor !== "ok") return;
       var m = r.form.querySelector("input[name=motivo]:checked");
       encerrar(p, { status: "nao_realizado", motivo: m ? m.value : "cliente_nao_apareceu" }, ctx);

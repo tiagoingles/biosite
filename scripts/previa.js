@@ -41,6 +41,8 @@ const servidor = http.createServer(async (req, res) => {
   if (u.pathname === "/__cartao") { D.assinaturaPrevia = q.ligar === "0" ? null : { status: "incompleta", plano: "lancamento", valor_mensal: 39.9, implantacao_paga_em: "2026-11-17T15:00:00.000Z" }; return json(res, 200, { assinatura: D.assinaturaPrevia }); }
   if (u.pathname === "/__papel") { D.papel = ["barbeiro", "admin", "novo"].includes(q.p) ? q.p : "dono"; return json(res, 200, { papel: D.papel }); }
   if (u.pathname === "/__google") { D.googleAtivo = q.ativo === "1"; return json(res, 200, { googleAtivo: D.googleAtivo }); }
+  // Prévia do caixa no fim do dia (os atendimentos marcados já passaram da hora): /__hora?h=19:00; sem h volta para a hora de verdade
+  if (u.pathname === "/__hora") { D.horaPrev = /^\d{1,2}:\d{2}$/.test(q.h || "") ? q.h : null; return json(res, 200, { hora: D.horaPrev || null }); }
   if (u.pathname === "/falso/auth/v1/settings") return json(res, 200, { external: { email: true, google: D.googleAtivo }, disable_signup: false });
   // Login falso da prévia (entrar com e-mail e senha depois de criar a conta pelo convite)
   // Envio falso de arquivo do formulário (aceita qualquer PUT)

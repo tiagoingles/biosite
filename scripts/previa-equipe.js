@@ -220,7 +220,14 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
           const cli = v.cliente_id ? (D.clientesPrev.find((x) => x.id === v.cliente_id) || {}).nome || "" : "";
           return { id: v.id, produto: pr.nome || "Produto", variavel: pr.variavel === true, unidades: un, precoUnit: v.preco_unit, custoUnit: pr.variavel ? v.custo_unit : null, valor: Math.round(un * v.preco_unit * 100) / 100, forma_pagamento: v.forma_pagamento || null, cliente: cli, criado_em: v.criado_em, profissional: v.profissional_id ? (equipe.find((p) => p.id === v.profissional_id) || {}).nome || "" : "" };
         };
+        // O marcado que já aconteceu vira Realizado (pedido do Tiago, 15/12): no botão da aba Caixa e ao fechar, como no servidor
+        const { jaAconteceu } = require("../lib/realizado-padrao");
+        const { agoraMinBr } = require("../lib/horarios");
+        // A hora da prévia pode ser trocada em /__hora?h=19:00 para ver o fim do dia
+        const agoraPrev = () => (D.horaPrev ? Number(D.horaPrev.split(":")[0]) * 60 + Number(D.horaPrev.split(":")[1]) : agoraMinBr());
+        const contarMarcados = () => doDia.filter((p) => (p.status === "confirmado" || p.status === "avulso") && jaAconteceu(p, hoje, agoraPrev())).map((p) => { p.status = "realizado"; return p; }).length;
         if (metodo === "POST") {
+          if (b.acao === "realizar-marcados") return json(res, 200, { ok: true, realizados: contarMarcados(), semPreco: 0 });
           if (b.acao === "abrir") D.caixaPrev = { id: "cx1", dia: hoje, troco: num(b.troco), aberto_em: new Date().toISOString(), fechado_em: null, observacao: "" };
           if (b.acao === "movimento") {
             if (b.tipo === "retirada" && !b.categoria) return json(res, 400, { message: "Escolha para que é a retirada." });
@@ -236,13 +243,14 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
             D.taxasPrev = { debito: pct(b.debito), credito: pct(b.credito), parcelado: pct(b.parcelado) };
           }
           if (b.acao === "fechar") {
+            const realizados = contarMarcados();
             const c = calcularCaixa(D.caixaPrev, caixaMovPrev, doDia, vendasHoje);
             const contado = num(b.contado);
             const fica = b.ficaTroco == null || b.ficaTroco === "" ? Math.min(contado, c.troco) : num(b.ficaTroco);
             if (fica > contado) return json(res, 400, { message: "O troco que fica na gaveta não pode ser maior que o dinheiro contado." });
             const resumo = { entradas: c.entradas, total: c.total, troco: c.troco, retiradas: c.retiradas, retiradasPor: c.retiradasPor, reforcos: c.reforcos, recolhido: contado - fica };
             D.caixaPrev = { ...D.caixaPrev, fechado_em: new Date().toISOString(), contado, esperado: c.esperado, fica_troco: fica, resumo, observacao: b.observacao || "" };
-            return json(res, 200, { esperado: c.esperado, contado, diferenca: Math.round((contado - c.esperado) * 100) / 100, ficaTroco: fica, recolhido: contado - fica });
+            return json(res, 200, { esperado: c.esperado, contado, diferenca: Math.round((contado - c.esperado) * 100) / 100, ficaTroco: fica, recolhido: contado - fica, realizados });
           }
           return json(res, 200, { ok: true });
         }
@@ -280,9 +288,9 @@ async function rotaEquipe({ res, q, metodo, b, json }) {
         const movimentos = caixaMovPrev.map((m) => ({ ...m, profissional: m.profissional_id ? (equipe.find((p) => p.id === m.profissional_id) || {}).nome || "Barbeiro" : null }));
         // Como a tela do caixa recebe: os sem Realizado (para resolver ali mesmo) e os realizados (forma de pagamento)
         const linha = (p) => ({ id: p.id, status: p.status, dia: p.dia, horario: p.horario.slice(0, 5), horario_fim: String(p.horario_fim || "").slice(0, 5), duracao_min: p.duracao_min, cliente: p.cliente, servico: p.servico, profissional: p.profissional, profissional_id: p.profissional_id, valor: p.valor == null ? null : Number(p.valor), forma_pagamento: p.forma_pagamento || null, clube_assinante_id: p.clube_assinante_id || null });
-        const semRealizado = doDia.filter((p) => p.status === "confirmado" || p.status === "avulso").map(linha).sort((a, b) => a.horario.localeCompare(b.horario));
+        const semRealizado = doDia.filter((p) => p.status === "confirmado" || p.status === "avulso").map((p) => ({ ...linha(p), conta: jaAconteceu(p, hoje, agoraPrev()) })).sort((a, b) => a.horario.localeCompare(b.horario));
         const realizados = doDia.filter((p) => p.status === "realizado").map(linha).sort((a, b) => a.horario.localeCompare(b.horario));
-        return json(res, 200, { ...comuns, dia: hoje, caixa: D.caixaPrev, movimentos, ...c, pendentes: semRealizado.length, semRealizado, realizados, vendas: vendasHoje.map(linhaVenda) });
+        return json(res, 200, { ...comuns, dia: hoje, caixa: D.caixaPrev, movimentos, ...c, pendentes: semRealizado.length, aContar: semRealizado.filter((p) => p.conta).length, semRealizado, realizados, vendas: vendasHoje.map(linhaVenda) });
       }
       if (q.area === "financeiro") {
         // Comissões de um período (pedido do Tiago, 03/12): as linhas do Financeiro e os pagamentos feitos hoje no caixa da prévia

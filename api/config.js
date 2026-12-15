@@ -15,7 +15,9 @@
 //   POST /api/config { tipo: "formulario-midia", token, tipoArquivo, tamanho } link para enviar foto ou vídeo.
 //   POST /api/config?stripe=webhook   avisos do Stripe sobre a assinatura das barbearias (lib/assinatura.js).
 //   GET  /api/config?lembretes=clube  aviso diário do clube no celular do dono (agendado no vercel.json,
-//                                      lib/avisos.js). Só o agendador da Vercel chama.
+//                                      lib/avisos.js). Só o agendador da Vercel chama. No mesmo agendamento: abre as agendas
+//                                      "sempre abertas" e conta como Realizado o atendimento marcado dos dias que passaram
+//                                      sem caixa (lib/realizado-padrao.js).
 // Variáveis na Vercel: SUPABASE_URL e SUPABASE_ANON_KEY.
 const { rest } = require("../lib/supabase");
 const { registrar, origemDe, contarTentativas, corpoDe, falha } = require("../lib/seguranca");
@@ -29,6 +31,7 @@ const { VERSAO: GERADOR_VERSAO } = require("../lib/gerador");
 const assinatura = require("../lib/assinatura");
 const { avisoDiarioDoClube, chamadaDoAgendador } = require("../lib/avisos");
 const { abrirAgendasDeTodas } = require("../lib/agenda-dia");
+const { realizarDeTodas } = require("../lib/realizado-padrao");
 
 const VITAIS = ["LCP", "CLS", "INP", "FCP", "TTFB", "carregamento"];
 const VERSAO = "2026-11-05";
@@ -148,6 +151,8 @@ module.exports = async (req, res) => {
   if ((req.query && req.query.lembretes === "clube") || chamadaDoAgendador(req)) {
     // Antes do aviso, as barbearias em "Sempre aberta" renovam os próximos 30 dias (só quando o agendador chama)
     if (chamadaDoAgendador(req)) await abrirAgendasDeTodas().catch((e) => console.error("abrir agendas:", e.message));
+    // E o atendimento marcado de um dia que passou sem caixa vira Realizado (pedido do Tiago, 15/12; lib/realizado-padrao.js)
+    if (chamadaDoAgendador(req)) await realizarDeTodas().catch((e) => console.error("realizado por padrão:", e.message));
     return avisoDiarioDoClube(req, res);
   }
 

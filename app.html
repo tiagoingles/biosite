@@ -183,6 +183,42 @@
     var agendaDesde = /^\d{4}-\d{2}-\d{2}$/.test(String(j.agendaDesde || "")) ? String(j.agendaDesde) : "";
     return "javascript:(function(){window.__BIO_MIGRACAO={token:'" + String(j.token).replace(/[^0-9a-f]/g, "") + "',api:'" + api + "'" + (desde ? ",desde:'" + desde + "'" : "") + (agendaDesde ? ",agendaDesde:'" + agendaDesde + "'" : "") + "};var s=document.createElement('script');s.src='" + api + o.coletor + "';document.body.appendChild(s);})();";
   }
+  // Pelo celular não dá para arrastar um favorito novo a cada coleta. Aqui o favorito é sempre o mesmo (criado uma vez só) e
+  // pede o código da coleta quando é tocado; o código (token|desde|agendaDesde) vem do botão "Copiar código desta coleta". O
+  // endereço do coletor fica dentro do favorito: um código colado errado não leva o coletor para outro site. Só letras sem
+  // acento no favorito (o celular mexe nos acentos de um endereço de favorito).
+  function favoritoDoCelular(j) {
+    var api = String(j.api || location.origin).replace(/[^a-zA-Z0-9:/._-]/g, "");
+    var o = ORIGENS_MIGRACAO[j.origem] || ORIGENS_MIGRACAO.booksy;
+    return "javascript:(function(){var c=prompt('Cole o codigo da coleta (copie no barbeirotop)');if(!c)return;var p=c.trim().split('|'),d=/^\\d{4}-\\d{2}-\\d{2}$/;if(!/^[0-9a-f]{48}$/.test(p[0])){alert('Codigo invalido. Gere de novo no barbeirotop.');return;}window.__BIO_MIGRACAO={token:p[0],api:'" + api + "',desde:d.test(p[1])?p[1]:'',agendaDesde:d.test(p[2])?p[2]:''};var s=document.createElement('script');s.src='" + api + o.coletor.split("?")[0] + "?t='+Date.now();document.body.appendChild(s);})();";
+  }
+  function codigoDoCelular(j) {
+    var data = function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : ""; };
+    return String(j.token).replace(/[^0-9a-f]/g, "") + "|" + data(j.historicoDesde) + "|" + data(j.agendaDesde);
+  }
+  function passosDoCelular(j, ate) {
+    return h("details", { class: "como-celular" }, [
+      h("summary", { style: "cursor:pointer;font-weight:700;margin-top:12px", texto: "Pelo celular, sem computador" }),
+      h("p", { class: "nota p", style: "margin-top:6px", texto: "Funciona com o Booksy aberto no navegador do celular (o site booksy.com/pro, não o aplicativo do Booksy): entre nele com a conta da barbearia. Se o Booksy pedir para baixar o aplicativo, escolha \"Versão para computador\" no menu do navegador. Precisa de Safari no iPhone ou Chrome no Android." }),
+      h("p", { class: "nota p", style: "font-weight:700", texto: "Primeira vez: criar o favorito (só uma vez, vale para sempre)" }),
+      h("ol", { class: "mini-lista passos" }, [
+        h("li", { texto: "Toque em \"Copiar favorito\", logo abaixo." }),
+        h("li", { texto: "No navegador do celular, salve qualquer página nos favoritos. iPhone (Safari): botão de compartilhar, depois \"Adicionar Favorito\". Android (Chrome): menu de três pontinhos, depois a estrela." }),
+        h("li", { texto: "Edite esse favorito: dê o nome Coletor e troque o endereço pelo que você copiou. iPhone: botão de favoritos, \"Editar\", toque no favorito. Android: menu de três pontinhos, \"Favoritos\", três pontinhos do favorito, \"Editar\"." }),
+      ]),
+      h("p", { class: "nota p", style: "font-weight:700", texto: "Em cada coleta" }),
+      h("ol", { class: "mini-lista passos" }, [
+        h("li", { texto: "Toque em \"Copiar código desta coleta\" (vale até " + ate + ")." }),
+        h("li", { texto: "Abra booksy.com/pro no navegador do celular, já logado na conta da " + j.barbearia.nome + ", e deixe essa tela aberta." }),
+        h("li", { texto: "Abra o favorito Coletor. iPhone: botão de favoritos do Safari e toque em Coletor. Android: digite Coletor na barra de endereço e toque na sugestão com a estrela." }),
+        h("li", { texto: "Cole o código quando o celular pedir e toque em OK. Não saia da tela do Booksy até o coletor dizer \"Pronto\"." }),
+      ]),
+      h("div", { class: "linha" }, [
+        h("button", { type: "button", class: "botao p", onclick: function () { P.copiar(favoritoDoCelular(j), "Favorito copiado. Cole no endereço do favorito Coletor."); } }, [P.icone("copiar"), "Copiar favorito (1ª vez)"]),
+        h("button", { type: "button", class: "botao p principal", onclick: function () { P.copiar(codigoDoCelular(j), "Código copiado. Cole quando o favorito Coletor pedir."); } }, [P.icone("copiar"), "Copiar código desta coleta"]),
+      ]),
+    ]);
+  }
   $("migGerar").onclick = function () {
     var id = $("migBarbearia").value;
     if (!id) { P.toast("Escolha a barbearia que recebe os dados.", "erro"); return; }
@@ -206,6 +242,7 @@
         h("button", { type: "button", class: "botao p", onclick: function () { P.copiar(codigo, "Código copiado. Crie um favorito novo e cole no campo do endereço."); } }, [P.icone("copiar"), "Copiar código"]),
       ]),
       h("p", { class: "nota p", texto: "Vale até " + ate + " e só para a " + j.barbearia.nome + ". Pode rodar mais de uma vez: o que já entrou não se repete." }),
+      passosDoCelular(j, ate),
       h("div", { class: "linha" }, [h("button", { type: "button", class: "botao p", onclick: function (ev) { verUltimaMigracao(j.barbearia.id, resumo, ev.currentTarget); } }, [P.icone("atualizar"), "Ver o resultado"])]),
       resumo,
     ]);

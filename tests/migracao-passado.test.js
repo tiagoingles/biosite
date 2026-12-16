@@ -5,6 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const A = require("./ajuda");
 const migracao = require("../lib/migracao");
 const { somaDias } = require("../lib/horarios");
@@ -344,6 +345,103 @@ test("coletor: a agenda é lida em semanas seguidas, sem buraco nem repetição,
     }
     assert.ok(janelas.some(([de, ate]) => de <= hoje && hoje <= ate), "hoje está numa das semanas");
   }
+});
+
+// ---------- pelo celular: um favorito fixo que pede o código da coleta ----------
+// As funções do /app rodam aqui como estão no arquivo; o favorito roda num navegador falso, colando o que o celular colaria.
+function funcoesDoCelular(api = "https://www.barbeirotop.com.br") {
+  const app = ler("app.html");
+  const a = app.indexOf("function favoritoDoCelular(j)"), b = app.indexOf("function passosDoCelular", a);
+  assert.ok(a > 0 && b > a, "não achei o favorito do celular no /app");
+  const coletor = /coletor: "([^"]+)"/.exec(app)[1];
+  const f = new Function("ORIGENS_MIGRACAO", "location", app.slice(a, b) + "\nreturn { favoritoDoCelular: favoritoDoCelular, codigoDoCelular: codigoDoCelular };");
+  return f({ booksy: { coletor } }, { origin: api });
+}
+function tocarFavorito(favorito, colado) {
+  const janela = {}, scripts = [], alertas = [], perguntas = [];
+  const contexto = vm.createContext({ window: janela, prompt: (t) => { perguntas.push(t); return colado; }, alert: (t) => alertas.push(t), document: { createElement: () => ({}), body: { appendChild: (s) => scripts.push(s) } } });
+  // O navegador desfaz a codificação do endereço (%xx) antes de rodar o "javascript:"
+  vm.runInContext(decodeURIComponent(favorito.replace(/^javascript:/, "")), contexto);
+  // (uma cópia comum: o objeto criado dentro do navegador falso não se compara com os daqui)
+  return { migracao: janela.__BIO_MIGRACAO && { ...janela.__BIO_MIGRACAO }, scripts, alertas, perguntas };
+}
+const TOKEN = "ab12".repeat(12);
+
+test("celular: o favorito é sempre o mesmo, só com letras sem acento, e pede o código da coleta ao ser tocado", () => {
+  const { favoritoDoCelular, codigoDoCelular } = funcoesDoCelular();
+  const fav = favoritoDoCelular({ origem: "booksy" });
+  assert.match(fav, /^javascript:\(function\(\)\{/);
+  assert.match(fav, /^[\x20-\x7e]+$/, "o celular mexe nos acentos do endereço de um favorito: só ASCII");
+  assert.ok(!/["%#]/.test(fav), "sem aspas duplas, % nem #: o navegador desfaz a codificação do endereço");
+  assert.equal(fav, favoritoDoCelular({ origem: "booksy", token: "outro", historicoDesde: "2026-01-01" }), "não leva o código da coleta: serve para sempre");
+  assert.ok(fav.includes("'https://www.barbeirotop.com.br/coletor-booksy.js?t='"), "carrega o coletor sempre novo (sem versão guardada pelo celular)");
+  assert.doesNotThrow(() => new vm.Script(fav.replace(/^javascript:/, "")), "o código do favorito é JavaScript válido");
+
+  // O código que vem do botão: token|histórico desde|agenda desde (sem data na primeira coleta)
+  assert.equal(codigoDoCelular({ token: TOKEN, historicoDesde: "2026-11-08", agendaDesde: "2026-12-08" }), TOKEN + "|2026-11-08|2026-12-08");
+  assert.equal(codigoDoCelular({ token: TOKEN, historicoDesde: null, agendaDesde: null }), TOKEN + "||");
+  assert.equal(codigoDoCelular({ token: TOKEN + "'; zz", historicoDesde: "ontem", agendaDesde: "2026-12-08'" }), TOKEN + "||", "só entra o que tem a forma certa");
+
+  // Endereço estranho vindo do servidor não consegue fechar as aspas do favorito
+  const estranho = funcoesDoCelular("https://x.com'+alert(1)+'").favoritoDoCelular({ origem: "booksy" });
+  assert.equal(estranho.split("'").length, fav.split("'").length, "mesmas aspas, sem sobrar nada");
+  assert.doesNotThrow(() => new vm.Script(estranho.replace(/^javascript:/, "")));
+});
+
+test("celular: colar o código certo roda o coletor; código errado, vazio ou cancelado não roda; o código não escolhe o endereço do coletor", () => {
+  const { favoritoDoCelular, codigoDoCelular } = funcoesDoCelular();
+  const fav = favoritoDoCelular({ origem: "booksy" });
+
+  let r = tocarFavorito(fav, codigoDoCelular({ token: TOKEN, historicoDesde: "2026-11-08", agendaDesde: "2026-12-08" }));
+  assert.deepEqual(r.migracao, { token: TOKEN, api: "https://www.barbeirotop.com.br", desde: "2026-11-08", agendaDesde: "2026-12-08" });
+  assert.equal(r.scripts.length, 1);
+  assert.match(r.scripts[0].src, /^https:\/\/www\.barbeirotop\.com\.br\/coletor-booksy\.js\?t=\d+$/);
+  assert.equal(r.perguntas.length, 1);
+  assert.match(r.perguntas[0], /^[\x20-\x7e]+$/, "a pergunta também sem acento");
+
+  // Primeira coleta (sem datas) e código colado com espaço ou quebra de linha no fim
+  r = tocarFavorito(fav, "  " + codigoDoCelular({ token: TOKEN }) + " \n");
+  assert.deepEqual(r.migracao, { token: TOKEN, api: "https://www.barbeirotop.com.br", desde: "", agendaDesde: "" });
+  assert.equal(r.scripts.length, 1);
+
+  // Cancelou, ficou vazio, colou outra coisa ou o código ficou pela metade: nada roda e a pessoa é avisada
+  for (const colado of [null, "", "   "]) {
+    r = tocarFavorito(fav, colado);
+    assert.equal(r.scripts.length, 0, String(colado));
+    assert.equal(r.migracao, undefined);
+  }
+  for (const colado of ["olá, tudo bem?", TOKEN.slice(0, 40) + "|2026-11-08|2026-12-08", TOKEN.toUpperCase() + "||", "javascript:alert(1)"]) {
+    r = tocarFavorito(fav, colado);
+    assert.equal(r.scripts.length, 0, colado);
+    assert.equal(r.migracao, undefined, colado);
+    assert.equal(r.alertas.length, 1, "avisa que o código não vale: " + colado);
+    assert.match(r.alertas[0], /^[\x20-\x7e]+$/);
+  }
+
+  // O que vem depois do código não muda de onde o coletor é carregado nem entra no que o coletor lê
+  r = tocarFavorito(fav, TOKEN + "|2026-11-08|2026-12-08|https://site-do-mal.example/x.js|https://outro.example");
+  assert.match(r.scripts[0].src, /^https:\/\/www\.barbeirotop\.com\.br\/coletor-booksy\.js\?t=\d+$/);
+  assert.deepEqual(Object.keys(r.migracao).sort(), ["agendaDesde", "api", "desde", "token"]);
+  r = tocarFavorito(fav, TOKEN + "|https://site-do-mal.example|<img src=x>");
+  assert.deepEqual([r.migracao.desde, r.migracao.agendaDesde], ["", ""], "só data de verdade vale");
+});
+
+test("celular: o /app explica o passo a passo (iPhone e Android) e tem os dois botões de copiar; o coletor aceita as datas vazias", () => {
+  const app = ler("app.html");
+  assert.match(app, /passosDoCelular\(j, ate\),/, "a parte do celular aparece junto do código da coleta");
+  assert.match(app, /Pelo celular, sem computador/);
+  assert.match(app, /Copiar favorito \(1ª vez\)/);
+  assert.match(app, /Copiar código desta coleta/);
+  assert.match(app, /P\.copiar\(favoritoDoCelular\(j\)/);
+  assert.match(app, /P\.copiar\(codigoDoCelular\(j\)/);
+  assert.match(app, /Safari/);
+  assert.match(app, /Chrome/);
+  assert.match(app, /Versão para computador/, "se o Booksy pedir o aplicativo");
+  assert.match(app, /não o aplicativo do Booksy/, "precisa do Booksy no navegador, não do aplicativo");
+  // O coletor trata a data vazia como "sem data" (primeira coleta pelo celular)
+  const c = ler("coletor-booksy.js");
+  assert.match(c, /var DESDE = \/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(String\(M\.desde \|\| ""\)\) \? String\(M\.desde\) : "";/);
+  assert.match(c, /var AGENDA_DESDE = \/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(String\(M\.agendaDesde \|\| ""\)\) \? String\(M\.agendaDesde\) : "";/);
 });
 
 test("coletor e /app: o coletor manda agendaDesde com a agenda; o favorito leva a data do servidor e o resultado mostra os dias que passaram", () => {

@@ -3,14 +3,16 @@
 // navegador: só lê (GET) os clientes, a equipe, os serviços, os produtos e a agenda dos próximos 90 dias, e manda
 // tudo para o barbeirotop. Depois, o histórico de atendimentos (um ano por vez), que entra marcado como do
 // aplicativo anterior. A senha do Booksy não é usada nem guardada, e nada é alterado no Booksy.
-// __BIO_MIGRACAO = { token, api, so?, desde? }: so = "historico" manda só o histórico (o resto já veio antes);
-// desde = AAAA-MM-DD (barbearia já migrada): o histórico vem só a partir dessa data.
+// __BIO_MIGRACAO = { token, api, so?, desde?, agendaDesde? }: so = "historico" manda só o histórico (o resto já veio antes);
+// desde = AAAA-MM-DD (barbearia já migrada): o histórico vem só a partir dessa data;
+// agendaDesde = AAAA-MM-DD (barbearia já migrada): a agenda também volta aos dias que já passaram, a partir dessa data.
 (function () {
   "use strict";
   var M = window.__BIO_MIGRACAO || {};
   if (window.__bioColetor) return;
   window.__bioColetor = true;
   var DIAS = 90, POR_PAGINA = 100, PAUSA = 250;
+  var AGENDA_DESDE = /^\d{4}-\d{2}-\d{2}$/.test(String(M.agendaDesde || "")) ? String(M.agendaDesde) : "";
 
   // ---------- painel na tela ----------
   var caixa = document.createElement("div");
@@ -144,7 +146,14 @@
   }
   async function agenda() {
     var ags = [], blqs = [], hoje = new Date();
-    for (var k = 0; k < DIAS; k += 7) {
+    // Coleta de novo (agendaDesde): a agenda também volta aos dias que já passaram desde a coleta anterior, para o que foi
+    // atendido nesse tempo entrar no barbeirotop. Primeira coleta: só de hoje em diante.
+    var passados = 0;
+    if (AGENDA_DESDE) {
+      var inicio = new Date(Number(AGENDA_DESDE.slice(0, 4)), Number(AGENDA_DESDE.slice(5, 7)) - 1, Number(AGENDA_DESDE.slice(8, 10)));
+      passados = Math.max(0, Math.round((new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) - inicio) / 864e5));
+    }
+    for (var k = -passados; k < DIAS; k += 7) {
       var de = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + k), ate = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + Math.min(k + 6, DIAS - 1));
       var j = await ler("calendar?start_date=" + diaLocal(de) + "&end_date=" + diaLocal(ate) + "&include_unconfirmed=true&version=3&resources_per_page=50");
       Object.keys(j.bookings || {}).forEach(function (id) {
@@ -155,7 +164,7 @@
         var r = j.reservations[id] || {};
         blqs.push({ id: r.id || id, inicio: r.reserved_from, fim: r.reserved_till, equipeId: ((r.resources || [])[0] || {}).id || "", motivo: r.business_note || r.reason || "" });
       });
-      aviso("Lendo a agenda: " + ags.length + " horários até " + ate.toLocaleDateString("pt-BR") + "…", 70 + 20 * ((k + 7) / DIAS));
+      aviso("Lendo a agenda: " + ags.length + " horários até " + ate.toLocaleDateString("pt-BR") + "…", 70 + 20 * ((k + passados + 7) / (DIAS + passados)));
       await pausa(PAUSA);
     }
     return { agendamentos: ags, bloqueios: blqs };
@@ -188,7 +197,7 @@
   async function historico(ddd, equipe) {
     var hoje = new Date(), ontem = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 1);
     var inicio = DESDE ? Number(DESDE.slice(0, 4)) : ANO_INICIO;
-    var total = { lidos: 0, novos: 0, jaEstavam: 0, semCliente: 0 }, parte = 0, anos = Math.max(1, ontem.getFullYear() - inicio + 1);
+    var total = { lidos: 0, novos: 0, jaEstavam: 0, semCliente: 0, naAgenda: 0 }, parte = 0, anos = Math.max(1, ontem.getFullYear() - inicio + 1);
     for (var ano = inicio; ano <= ontem.getFullYear(); ano++) {
       var pct = 93 + 6 * ((ano - inicio) / anos);
       var comeco = DESDE && ano === inicio ? DESDE : ano + "-01-01";
@@ -208,11 +217,12 @@
         var dados = { origem: "booksy", negocio: negocio, ddd: ddd, equipe: equipe, historico: lista, historicoParte: parte };
         var h = (await mandarParte(dados)).historico || {};
         // Se o tempo do servidor acabou no meio, manda o mesmo ano de novo (o que já entrou não duplica)
-        if (h.pendentes) { var h2 = (await mandarParte(dados)).historico || {}; h = { novos: (h.novos || 0) + (h2.novos || 0), jaEstavam: h2.jaEstavam || 0, semCliente: h.semCliente || 0, pendentes: h2.pendentes || 0 }; }
+        if (h.pendentes) { var h2 = (await mandarParte(dados)).historico || {}; h = { novos: (h.novos || 0) + (h2.novos || 0), jaEstavam: h2.jaEstavam || 0, semCliente: h.semCliente || 0, naAgenda: h2.naAgenda || 0, pendentes: h2.pendentes || 0 }; }
         total.lidos += lista.length;
         total.novos += h.novos || 0;
         total.jaEstavam += h.jaEstavam || 0;
         total.semCliente += h.semCliente || 0;
+        total.naAgenda += h.naAgenda || 0;
         if (h.pendentes) total.pendentes = (total.pendentes || 0) + h.pendentes;
       }
       await pausa(PAUSA);
@@ -226,7 +236,7 @@
     return total;
   }
   function textoHistorico(t) {
-    return "• Histórico do Booksy (app anterior): " + t.novos + " atendimentos novos" + (t.jaEstavam ? ", " + t.jaEstavam + " já estavam" : "") +
+    return "• Histórico do Booksy (app anterior): " + t.novos + " atendimentos novos" + (t.jaEstavam ? ", " + t.jaEstavam + " já estavam" : "") + (t.naAgenda ? ", " + t.naAgenda + " já estão na agenda" : "") +
       (t.semCliente ? ", " + t.semCliente + " sem cliente com ficha" : "") +
       (t.protese ? "\n• Prótese capilar: " + t.protese.fichas + " fichas novas na aba Prótese, " + t.protese.manutencoes + " manutenções do Booksy" : "") +
       (t.proteseErro ? "\nAs fichas de prótese não foram montadas (" + t.proteseErro + "): toque no favorito de novo." : "") +
@@ -259,14 +269,15 @@
       var prod = await produtos();
       var ag = await agenda();
       aviso("Enviando " + cli.length + " clientes, " + ag.agendamentos.length + " horários e " + prod.length + " produtos para o barbeirotop…", 92);
-      var s = await mandarParte({ origem: "booksy", negocio: negocio, ddd: ddd, equipe: equipe, servicos: servicos, produtos: prod, clientes: cli, agendamentos: ag.agendamentos, bloqueios: ag.bloqueios });
+      var s = await mandarParte({ origem: "booksy", negocio: negocio, ddd: ddd, equipe: equipe, servicos: servicos, produtos: prod, clientes: cli, agendamentos: ag.agendamentos, bloqueios: ag.bloqueios, agendaDesde: AGENDA_DESDE });
       var n = function (o, k) { return (o && o[k]) || 0; };
       var ja = function (o) { return n(o, "jaEstavam") ? ", " + n(o, "jaEstavam") + " já estavam" : ""; };
       var linhas = "• Clientes: " + n(s.clientes, "novos") + " novos, " + n(s.clientes, "atualizados") + " completados" + ja(s.clientes) + "\n" +
         "• Barbeiros: " + n(s.equipe, "novos") + " novos, " + n(s.equipe, "ligados") + " ligados" + ja(s.equipe) + "\n" +
         "• Serviços: " + n(s.servicos, "novos") + " novos, " + n(s.servicos, "atualizados") + " com preço atualizado\n" +
         "• Produtos: " + n(s.produtos, "novos") + " novos, " + n(s.produtos, "atualizados") + " atualizados\n" +
-        "• Agendamentos futuros: " + n(s.agendamentos, "novos") + " novos" + ja(s.agendamentos) + (n(s.agendamentos, "ligados") ? ", " + n(s.agendamentos, "ligados") + " ligados ao cliente" : "") + "\n" +
+        "• Agendamentos: " + n(s.agendamentos, "novos") + " novos" + ja(s.agendamentos) + (n(s.agendamentos, "ligados") ? ", " + n(s.agendamentos, "ligados") + " ligados ao cliente" : "") + "\n" +
+        (s.realizados ? "• Dias que já passaram: " + n(s.realizados, "realizados") + " atendimentos contados como Realizado" + (n(s.realizados, "comCaixa") ? ", " + n(s.realizados, "comCaixa") + " de dia com caixa ficaram como confirmados (reabra o caixa do dia para contar)" : "") + "\n" : "") +
         "• Bloqueios de horário: " + n(s.bloqueios, "novos") + " novos" + ja(s.bloqueios) + (s.erros && s.erros.length ? "\nCom problema: " + s.erros.join(", ") : "");
       // O histórico só vem depois que todos os clientes entraram (cada atendimento é ligado ao cliente)
       if (s.parcial) { encerrar("Entrou uma parte. Toque no favorito de novo para completar (nada é duplicado):\n" + linhas, false); return; }

@@ -163,8 +163,8 @@
   // Cada aplicativo tem o seu coletor; por enquanto, só o Booksy.
   var ORIGENS_MIGRACAO = {
     booksy: {
-      nome: "Booksy", coletor: "/coletor-booksy.js?v=7", site: "o Booksy Biz (booksy.com/pro)",
-      texto: "Traz os dados de uma barbearia que usa o Booksy: clientes (com WhatsApp e última visita), barbeiros, serviços com preço, produtos com estoque, os agendamentos dos próximos 90 dias, os bloqueios e o histórico de atendimentos. O coletor usa o Booksy já aberto e logado no navegador: a senha do Booksy não passa pelo barbeirotop e nada muda no Booksy. Rodar de novo traz só o que é novo, sem duplicar, e o histórico vem só a partir da última coleta.",
+      nome: "Booksy", coletor: "/coletor-booksy.js?v=8", site: "o Booksy Biz (booksy.com/pro)",
+      texto: "Traz os dados de uma barbearia que usa o Booksy: clientes (com WhatsApp e última visita), barbeiros, serviços com preço, produtos com estoque, os agendamentos dos próximos 90 dias, os bloqueios e o histórico de atendimentos. O coletor usa o Booksy já aberto e logado no navegador: a senha do Booksy não passa pelo barbeirotop e nada muda no Booksy. Rodar de novo traz só o que é novo, sem duplicar: o histórico vem só a partir da última coleta, e o que foi atendido nos dias que já passaram desde a última coleta entra na agenda como Realizado (em dia com caixa, fica como confirmado).",
     },
   };
   function origemMigracao() { return ORIGENS_MIGRACAO[$("migOrigem").value] || ORIGENS_MIGRACAO.booksy; }
@@ -179,7 +179,9 @@
     var o = ORIGENS_MIGRACAO[j.origem] || ORIGENS_MIGRACAO.booksy;
     // Coleta de novo: o histórico vem só a partir desta data (o servidor calcula pela última coleta)
     var desde = /^\d{4}-\d{2}-\d{2}$/.test(String(j.historicoDesde || "")) ? String(j.historicoDesde) : "";
-    return "javascript:(function(){window.__BIO_MIGRACAO={token:'" + String(j.token).replace(/[^0-9a-f]/g, "") + "',api:'" + api + "'" + (desde ? ",desde:'" + desde + "'" : "") + "};var s=document.createElement('script');s.src='" + api + o.coletor + "';document.body.appendChild(s);})();";
+    // E a agenda volta aos dias que já passaram desde a coleta anterior (o servidor calcula; entram como Realizado)
+    var agendaDesde = /^\d{4}-\d{2}-\d{2}$/.test(String(j.agendaDesde || "")) ? String(j.agendaDesde) : "";
+    return "javascript:(function(){window.__BIO_MIGRACAO={token:'" + String(j.token).replace(/[^0-9a-f]/g, "") + "',api:'" + api + "'" + (desde ? ",desde:'" + desde + "'" : "") + (agendaDesde ? ",agendaDesde:'" + agendaDesde + "'" : "") + "};var s=document.createElement('script');s.src='" + api + o.coletor + "';document.body.appendChild(s);})();";
   }
   $("migGerar").onclick = function () {
     var id = $("migBarbearia").value;
@@ -197,7 +199,7 @@
       h("ol", { class: "mini-lista passos" }, [
         h("li", { texto: "No computador, arraste o botão abaixo para a barra de favoritos do navegador." }),
         h("li", { texto: "Abra " + o.site + " já logado na conta da " + j.barbearia.nome + "." }),
-        h("li", { texto: "Toque no favorito. O coletor mostra o andamento no canto da tela e manda tudo para cá em 1 ou 2 minutos." + (j.historicoDesde ? " Esta barbearia já foi migrada: o histórico vem só a partir de " + j.historicoDesde.split("-").reverse().join("/") + "." : "") }),
+        h("li", { texto: "Toque no favorito. O coletor mostra o andamento no canto da tela e manda tudo para cá em 1 ou 2 minutos." + (j.historicoDesde ? " Esta barbearia já foi migrada: o histórico vem só a partir de " + j.historicoDesde.split("-").reverse().join("/") + "." : "") + (j.agendaDesde ? " Os dias que já passaram desde " + j.agendaDesde.split("-").reverse().join("/") + " entram na agenda como Realizado." : "") }),
       ]),
       h("div", { class: "linha" }, [
         favorito,
@@ -222,10 +224,12 @@
           h("li", { texto: "Barbeiros: " + n(s.equipe, "novos") + " novos, " + n(s.equipe, "ligados") + " ligados a quem já existia" + ja(s.equipe, "já tinham vindo antes") }),
           h("li", { texto: "Serviços: " + n(s.servicos, "novos") + " novos" + (n(s.servicos, "semPreco") ? ", " + n(s.servicos, "semPreco") + " sem preço ficaram de fora" : "") }),
           h("li", { texto: "Produtos: " + n(s.produtos, "novos") + " novos, " + n(s.produtos, "atualizados") + " atualizados" }),
-          h("li", { texto: "Agendamentos futuros: " + n(s.agendamentos, "novos") + " novos" + (n(s.agendamentos, "jaEstavam") ? ", " + n(s.agendamentos, "jaEstavam") + " já estavam" : "") + (n(s.agendamentos, "ligados") ? ", " + n(s.agendamentos, "ligados") + " ligados ao cliente" : "") + (n(s.agendamentos, "semBarbeiro") ? ", " + n(s.agendamentos, "semBarbeiro") + " de quem não aparece na agenda" : "") }),
+          h("li", { texto: "Agendamentos: " + n(s.agendamentos, "novos") + " novos" + (n(s.agendamentos, "passados") ? " (" + n(s.agendamentos, "passados") + " de dias que já passaram)" : "") + (n(s.agendamentos, "jaEstavam") ? ", " + n(s.agendamentos, "jaEstavam") + " já estavam" : "") + (n(s.agendamentos, "ligados") ? ", " + n(s.agendamentos, "ligados") + " ligados ao cliente" : "") + (n(s.agendamentos, "semBarbeiro") ? ", " + n(s.agendamentos, "semBarbeiro") + " de quem não aparece na agenda" : "") }),
+          // Dias que já passaram: o que o Booksy marcou como atendido entrou como Realizado (só em dia sem caixa)
+          s.realizados ? h("li", { texto: "Dias que já passaram: " + n(s.realizados, "realizados") + " atendimentos contados como Realizado" + (n(s.realizados, "semPreco") ? ", " + n(s.realizados, "semPreco") + " sem valor (serviço sem preço na lista)" : "") + (n(s.realizados, "comCaixa") ? ", " + n(s.realizados, "comCaixa") + " de dia com caixa ficaram como confirmados (reabra o caixa do dia para contar)" : "") }) : null,
           h("li", { texto: "Bloqueios de horário: " + n(s.bloqueios, "novos") + " novos" + ja(s.bloqueios, "já estavam") }),
           // Histórico: atendimentos que já aconteceram no Booksy, na ficha do cliente como do app anterior
-          s.historico ? h("li", { texto: "Histórico do Booksy (app anterior): " + n(s.historico, "novos") + " atendimentos novos" + ja(s.historico, "já estavam") + (n(s.historico, "semCliente") ? ", " + n(s.historico, "semCliente") + " sem cliente com ficha" : "") + (n(s.historico, "pendentes") ? " · faltou parte: rode o coletor de novo" : "") }) : null,
+          s.historico ? h("li", { texto: "Histórico do Booksy (app anterior): " + n(s.historico, "novos") + " atendimentos novos" + ja(s.historico, "já estavam") + (n(s.historico, "naAgenda") ? ", " + n(s.historico, "naAgenda") + " já estão na agenda" : "") + (n(s.historico, "semCliente") ? ", " + n(s.historico, "semCliente") + " sem cliente com ficha" : "") + (n(s.historico, "pendentes") ? " · faltou parte: rode o coletor de novo" : "") }) : null,
           // Prótese capilar: fichas montadas a partir do histórico (quem fez colocação ou manutenção no último ano)
           s.protese ? h("li", { texto: "Prótese capilar: " + n(s.protese, "fichas") + " fichas novas na aba Prótese, " + n(s.protese, "manutencoes") + " manutenções do Booksy" + (n(s.protese, "foraPorTempo") ? ", " + n(s.protese, "foraPorTempo") + " sem prótese há mais de 1 ano ficaram de fora" : "") }) : null,
           s.erros && s.erros.length ? h("li", { texto: "Com problema: " + s.erros.join(", ") + " (rode o coletor de novo)" }) : null,
